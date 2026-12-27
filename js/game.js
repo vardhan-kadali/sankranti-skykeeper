@@ -97,6 +97,11 @@
       this.tutorialProgress = 0;
       this.tutorialActive = false;
       this._lastScoreShown = 0;
+      // Gameplay-first notification state: one compact HUD notice, never a stack.
+      this._noticeTimeout = 0;
+      this._noticeLastText = '';
+      this._noticeLastAt = 0;
+      this._noticePriority = 0;
 
       // Optional Online Kite Race V1 state (false in solo mode)
       this.raceMode = false;
@@ -159,11 +164,8 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'flight-hint', 'btn-skip-hint', 'flight-hint-step', 'fh-dot-0', 'fh-dot-1', 'fh-dot-2',
-        'stage-banner', 'stage-banner-kicker', 'stage-banner-title', 'stage-banner-sub', 'stage-banner-challenge',
-        'mission-toast', 'mission-toast-title', 'mission-toast-reward',
-        'alert-toast',
         'screen-start', 'start-best', 'btn-play', 'btn-howto', 'btn-settings',
+        'hud-notice', 'hud-notice-kicker', 'hud-notice-text',
         'screen-pause', 'pause-stage', 'pause-score', 'pause-tension',
         'btn-resume', 'btn-pause-howto', 'btn-pause-settings', 'btn-pause-restart', 'btn-pause-menu',
         'screen-celebration', 'celeb-score', 'celeb-best', 'celeb-bonus', 'celeb-rank', 'celeb-mission-count', 'celeb-missions-list',
@@ -812,15 +814,12 @@
       this.stageBlend = 1;
       this.lastStageBonus = 0;
       this._lastScoreShown = 0;
-      this.tutorialActive = !this.tutorialDone;
+      // Controls are available from Help; do not interrupt a first flight with a guide card.
+      this.tutorialActive = false;
       this.tutorialStep = 0;
       this.tutorialProgress = 0;
 
-      clearTimeout(this._bannerTimeout);
-      clearTimeout(this._toastTimeout);
-      clearTimeout(this._missionToastTimeout);
-      this._ui['mission-toast'].classList.add('hidden');
-      this._ui['alert-toast'].classList.add('hidden');
+      this._clearNotice();
 
       this.missions.reset();
       this.missions.ensureActive(1);
@@ -892,9 +891,7 @@
       this.raceStunTimer = 0;
       this.raceSubmitted = false;
       this.mode = 'start';
-      clearTimeout(this._bannerTimeout);
-      clearTimeout(this._toastTimeout);
-      clearTimeout(this._missionToastTimeout);
+      this._clearNotice();
       this._hideOverlays();
       this._ui['hud'].classList.add('hidden');
       if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.add('hidden');
@@ -902,10 +899,6 @@
       if (this._ui['hud-lives']) this._ui['hud-lives'].classList.remove('hidden');
       const spw = document.getElementById('stage-progress-wrap');
       if (spw) spw.classList.remove('hidden');
-      if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
-      this._ui['stage-banner'].classList.add('hidden');
-      this._ui['mission-toast'].classList.add('hidden');
-      this._ui['alert-toast'].classList.add('hidden');
       this._ui['tension-vignette'].style.opacity = '0';
       this._ui['screen-start'].classList.remove('hidden');
       this._resetJoystick();
@@ -1313,12 +1306,7 @@
 
     _triggerGameOver(title, reason) {
       this.mode = 'gameover';
-      clearTimeout(this._bannerTimeout);
-      clearTimeout(this._toastTimeout);
-      clearTimeout(this._missionToastTimeout);
-      this._ui['stage-banner'].classList.add('hidden');
-      this._ui['mission-toast'].classList.add('hidden');
-      this._ui['alert-toast'].classList.add('hidden');
+      this._clearNotice();
       Sky.audio.updateAmbience(false, 0, 0);
       Sky.audio.playGameOver();
 
@@ -1347,44 +1335,52 @@
       this._ui['screen-gameover'].classList.remove('hidden');
     }
 
+    _clearNotice() {
+      clearTimeout(this._noticeTimeout);
+      const el = this._ui['hud-notice'];
+      if (el) el.classList.add('hidden');
+      this._noticePriority = 0;
+    }
+
+    _showNotice(text, styleClass, duration, priority, kicker) {
+      const el = this._ui['hud-notice'];
+      if (!el || !text) return;
+
+      const now = performance.now();
+      if (text === this._noticeLastText && now - this._noticeLastAt < 2600) return;
+      if (!el.classList.contains('hidden') && (priority || 1) < this._noticePriority) return;
+
+      const kind = styleClass === 'toast-good' ? 'notice-good'
+        : styleClass === 'toast-wind' ? 'notice-wind'
+          : styleClass === 'notice-stage' ? 'notice-stage' : '';
+      el.className = `hud-notice${kind ? ` ${kind}` : ''}`;
+      this._ui['hud-notice-kicker'].textContent = kicker || (kind === 'notice-wind' ? 'WIND' : kind === 'notice-stage' ? 'STAGE' : 'FLIGHT UPDATE');
+      this._ui['hud-notice-text'].textContent = text;
+      this._noticeLastText = text;
+      this._noticeLastAt = now;
+      this._noticePriority = priority || 1;
+
+      clearTimeout(this._noticeTimeout);
+      this._noticeTimeout = setTimeout(() => {
+        el.classList.add('hidden');
+        this._noticePriority = 0;
+      }, (duration || 1.7) * 1000);
+    }
+
     _showStageBanner(kicker, title, sub, challenge, duration) {
-      clearTimeout(this._toastTimeout);
-      this._ui['alert-toast'].classList.add('hidden');
-      this._ui['stage-banner-kicker'].textContent = kicker;
-      this._ui['stage-banner-title'].textContent = title;
-      this._ui['stage-banner-sub'].textContent = sub;
-      const chEl = this._ui['stage-banner-challenge'];
-      if (challenge) {
-        chEl.textContent = challenge;
-        chEl.classList.remove('hidden');
-      } else {
-        chEl.classList.add('hidden');
-      }
-      this._ui['stage-banner'].classList.remove('hidden');
-      clearTimeout(this._bannerTimeout);
-      this._bannerTimeout = setTimeout(() => {
-        this._ui['stage-banner'].classList.add('hidden');
-      }, (duration || 2.8) * 1000);
+      // The persistent stage HUD already handles the initial stage; only announce changes.
+      if (this.mode === 'playing' && this.timeFlown <= 0) return;
+      this._showNotice(`${kicker} · ${title}`, 'notice-stage', duration || 2.2, 2, 'STAGE UPDATE');
     }
 
     _showMissionToast(mission) {
-      this._ui['mission-toast-title'].textContent = mission.title;
-      this._ui['mission-toast-reward'].textContent = mission.rewardLabel;
-      this._ui['mission-toast'].classList.remove('hidden');
-      clearTimeout(this._missionToastTimeout);
-      this._missionToastTimeout = setTimeout(() => {
-        this._ui['mission-toast'].classList.add('hidden');
-      }, 2800);
+      if (!mission) return;
+      this._showNotice(`${mission.title} · ${mission.rewardLabel}`, 'toast-good', 2.2, 3, 'MISSION COMPLETE');
     }
 
     _showToast(text, styleClass, duration) {
-      const el = this._ui['alert-toast'];
-      el.textContent = text;
-      el.className = 'alert-toast' + (styleClass ? ` ${styleClass}` : '');
-      clearTimeout(this._toastTimeout);
-      this._toastTimeout = setTimeout(() => {
-        el.classList.add('hidden');
-      }, (duration || 1.7) * 1000);
+      const priority = styleClass === 'toast-wind' ? 2 : 1;
+      this._showNotice(text, styleClass, duration, priority);
     }
 
     _renderLives() {
@@ -1444,18 +1440,6 @@
           maxLife
         });
       }
-    }
-
-    _addPopup(x, y, text, color, size) {
-      this.popups.push({
-        x, y,
-        text,
-        color: color || '#fff6d6',
-        size: size || 21,
-        vy: -56,
-        life: 0.95,
-        maxLife: 0.95
-      });
     }
 
     _spawnToken(forceType, fx, fy) {
@@ -1612,7 +1596,6 @@
       }
       if (mission.timeBonus && !this.endless) {
         this.timer += mission.timeBonus;
-        this._addPopup(this.kite.x, this.kite.y - 44, `+${mission.timeBonus}s`, '#8fffa6', 19);
       }
       if (mission.shieldSeconds) {
         this.kite.shieldTimer = Math.max(this.kite.shieldTimer, mission.shieldSeconds);
@@ -1630,7 +1613,6 @@
       this.mugguRings = [];
       Sky.audio.playMissionComplete();
       this._addParticles(this.kite.x, this.kite.y, 22, ['#ffd166', '#26a66b', '#5ce1ee', '#ff9914'], 'petal', 210);
-      this._addPopup(this.kite.x, this.kite.y - 26, `+${mission.rewardPoints} MISSION!`, '#ffd166', 23);
       this._showMissionToast(mission);
       this.missions.ensureActive(this.getCurrentStage().num);
     }
@@ -1644,7 +1626,6 @@
         this.kite.tension = Math.max(12, this.kite.tension - 20);
         Sky.audio.playShieldBreak();
         this._addParticles(this.kite.x, this.kite.y, 16, ['#0fa3b1', '#fff3b0', '#5ce1ee'], 'ring', 160);
-        this._addPopup(this.kite.x, this.kite.y - 26, 'SHIELD SAVED!', '#5ce1ee', 20);
         this._showToast('CALM SHIELD ABSORBED HIT', 'toast-good', 1.4);
         return;
       }
@@ -1659,7 +1640,6 @@
         this.kite.tension = P.TENSION_START;
         Sky.audio.playHit();
         this._addParticles(this.kite.x, this.kite.y, 14, ['#fffaf0', '#ff5e78', '#ffd166'], 'petal', 165);
-        this._addPopup(this.kite.x, this.kite.y - 26, 'STUNNED 1s!', '#ff6b7d', 20);
         if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
         return;
       }
@@ -1674,7 +1654,6 @@
       this.kite.tension = Math.max(18, Math.min(34, this.kite.tension * 0.45));
       Sky.audio.playHit();
       this._addParticles(this.kite.x, this.kite.y, 18, ['#fffaf0', '#ff5e78', '#ffd166'], 'petal', 190);
-      this._addPopup(this.kite.x, this.kite.y - 26, '-1 LIFE', '#ff6b7d', 22);
       this._showToast(missionNote || reasonText || 'OUCH! KEEP STEADY!', '', 1.6);
       this._renderLives();
 
@@ -1712,7 +1691,8 @@
         this.squalls = [];
         this.kite.tension = Math.min(this.kite.tension, 30);
         this.kite.invuln = Math.max(this.kite.invuln, 1.4);
-        this.stageClearPause = 1.1;
+        // Stage transitions update the HUD in place; flying continues without an informational pause.
+        this.stageClearPause = 0;
         this.missions.ensureActive(next.num);
         if (next.num >= 3 && this.missions.active && this.missions.active.id === 'wind_survivor') {
           this.squallSpawn = Math.min(this.squallSpawn, 2.5);
@@ -1739,12 +1719,7 @@
         this.kite.invuln = Math.max(this.kite.invuln, 2.0);
         this.mode = 'celebration';
 
-        clearTimeout(this._bannerTimeout);
-        clearTimeout(this._toastTimeout);
-        clearTimeout(this._missionToastTimeout);
-        this._ui['stage-banner'].classList.add('hidden');
-        this._ui['mission-toast'].classList.add('hidden');
-        this._ui['alert-toast'].classList.add('hidden');
+        this._clearNotice();
         this._ui['hud'].classList.add('hidden');
         this._ui['tension-vignette'].style.opacity = '0';
 
@@ -1960,7 +1935,6 @@
           this.kiteTrail = [];
           Sky.audio.playSnap();
           this._addParticles(this.kite.x, this.kite.y, 18, ['#fff3cf', '#ff5e78', '#ffd166'], 'square', 200);
-          this._addPopup(this.kite.x, this.kite.y - 26, 'SNAPPED! 1s STUN', '#ff6b7d', 20);
           this.kite.respawn(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.48);
           this.kite.tension = P.TENSION_START;
           if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
@@ -2141,7 +2115,6 @@
             this._addParticles(ring.x, ring.y, 14, ['#ffd166', '#ff9914', '#e03e52'], 'ring', 140);
             const ringDone = this.missions.onRingPassed();
             Sky.audio.playRingPass(this.missions.progress || 4);
-            this._addPopup(ring.x, ring.y - 18, ringDone ? 'MUGGU MASTER!' : 'RING!', '#ffd166', 20);
             if (ringDone) {
               this._applyMissionReward(ringDone);
             } else {
@@ -2263,11 +2236,9 @@
       }
       if (def.timeDelta && !this.endless && !this.raceMode) {
         this.timer += def.timeDelta;
-        this._addPopup(tok.x, tok.y - 36, `+${def.timeDelta}s`, '#8fffa6', 18);
       } else if (def.timeDelta && this.raceMode) {
         // Race clock stays fixed & synchronized; award bonus points instead of time!
         this.score += 40;
-        this._addPopup(tok.x, tok.y - 36, '+40 BONUS', '#8fffa6', 18);
       }
       if (def.shield) {
         this.kite.shieldTimer = Math.max(this.kite.shieldTimer, def.shield);
@@ -2277,21 +2248,12 @@
         if (this.lives < P.MAX_LIVES) {
           this.lives += 1;
           this._renderLives();
-          this._addPopup(tok.x, tok.y - 38, '+1 LIFE!', '#ff9aa2', 20);
           this._showToast('EXTRA LIFE COLLECTED!', 'toast-good', 1.5);
-        } else {
-          this._addPopup(tok.x, tok.y - 38, 'MAX LIVES!', '#ffd166', 18);
         }
       }
 
       Sky.audio.playCollect(this.combo, tok.type);
       this._addParticles(tok.x, tok.y, 12, [def.color, '#fff5dc', '#ffd166'], 'petal', 155);
-      this._addPopup(
-        tok.x, tok.y - 10,
-        this.combo >= 2 ? `+${gained} x${this.combo}!` : `+${gained}`,
-        this.combo >= 3 ? '#ffd166' : '#fff8e1',
-        this.combo >= 3 ? 25 : 21
-      );
 
       if (this.raceMode) {
         if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);

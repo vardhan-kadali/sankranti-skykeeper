@@ -54,6 +54,13 @@
       this.lbOffset = 0;
       this.lbSelectedAvatar = 'surya_kite';
       this.lbLoadedRows = [];
+      this.friends = Sky.FriendsManager ? new Sky.FriendsManager() : null;
+      this.frTab = 'friends';
+      this.frMode = 'time_trial';
+      this.frPeriod = 'weekly';
+      this.frPendingBlock = null;
+      this.frBlockedOpen = false;
+      this.frIncomingCount = 0;
       this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : 0;
       this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : ['surya'];
       this.runStartBest = this.highScore;
@@ -228,7 +235,14 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-championship', 'start-champ-badge', 'btn-leaderboard', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-championship', 'start-champ-badge', 'btn-leaderboard', 'btn-friends', 'start-friends-badge', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-friends', 'btn-fr-refresh', 'btn-fr-back', 'fr-req-badge', 'fr-msg', 'fr-disabled-note',
+        'fr-block-confirm', 'fr-block-confirm-text', 'btn-fr-block-yes', 'btn-fr-block-no',
+        'fr-panel-friends', 'fr-invites-section', 'fr-invites-list', 'fr-count-tag', 'fr-friends-list',
+        'btn-fr-blocked-toggle', 'fr-blocked-list',
+        'fr-panel-find', 'fr-search-input', 'btn-fr-search', 'fr-search-result',
+        'fr-panel-requests', 'fr-req-incoming', 'fr-req-outgoing',
+        'fr-panel-rank', 'fr-rivalry-card', 'fr-rivalry-text', 'fr-rivalry-modes', 'fr-lb-meta', 'fr-lb-rows',
         'screen-leaderboard', 'btn-lb-profile-toggle', 'btn-lb-refresh', 'lb-profile-panel', 'lb-name-input',
         'btn-lb-save-profile', 'lb-avatar-grid', 'lb-profile-msg', 'lb-body', 'lb-state', 'lb-rows',
         'btn-lb-more', 'lb-me-avatar', 'lb-me-name', 'lb-me-sub', 'lb-week-tag', 'btn-lb-back',
@@ -496,7 +510,9 @@
         }
 
         if (k === 'Escape') {
-          if (this._ui['screen-leaderboard'] && !this._ui['screen-leaderboard'].classList.contains('hidden')) {
+          if (this._ui['screen-friends'] && !this._ui['screen-friends'].classList.contains('hidden')) {
+            this.closeFriends();
+          } else if (this._ui['screen-leaderboard'] && !this._ui['screen-leaderboard'].classList.contains('hidden')) {
             this.closeLeaderboard();
           } else if (this._ui['screen-championship'] && !this._ui['screen-championship'].classList.contains('hidden')) {
             this.closeChampionship();
@@ -534,6 +550,7 @@
             && (!this._ui['screen-challenges'] || this._ui['screen-challenges'].classList.contains('hidden'))
             && (!this._ui['screen-championship'] || this._ui['screen-championship'].classList.contains('hidden'))
             && (!this._ui['screen-leaderboard'] || this._ui['screen-leaderboard'].classList.contains('hidden'))
+            && (!this._ui['screen-friends'] || this._ui['screen-friends'].classList.contains('hidden'))
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -641,6 +658,60 @@
             this.lbPeriod = per.dataset.lbPeriod || 'weekly';
             this._syncLbTabs();
             this._loadLeaderboard(false);
+          });
+        }
+      }
+      if (this._ui['btn-friends']) {
+        this._ui['btn-friends'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openFriends();
+        });
+        this._ui['btn-fr-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeFriends();
+        });
+        this._ui['btn-fr-refresh'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._loadFriendsView();
+        });
+        this._ui['btn-fr-search'].addEventListener('click', () => this._searchFriend());
+        this._ui['fr-search-input'].addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); this._searchFriend(); }
+        });
+        this._ui['btn-fr-blocked-toggle'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.frBlockedOpen = !this.frBlockedOpen;
+          this._ui['fr-blocked-list'].classList.toggle('hidden', !this.frBlockedOpen);
+        });
+        this._ui['btn-fr-block-yes'].addEventListener('click', () => this._confirmBlockPlayer());
+        this._ui['btn-fr-block-no'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.frPendingBlock = null;
+          this._ui['fr-block-confirm'].classList.add('hidden');
+        });
+        for (const tab of document.querySelectorAll('.fr-tab')) {
+          tab.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.frTab = tab.dataset.frTab || 'friends';
+            this._setFrMsg('');
+            this._syncFrTabs();
+            this._loadFriendsView();
+          });
+        }
+        for (const tab of document.querySelectorAll('.fr-lb-tab')) {
+          tab.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.frMode = tab.dataset.frMode || 'time_trial';
+            this._syncFrTabs();
+            this._loadFriendsRank();
+          });
+        }
+        for (const per of document.querySelectorAll('.fr-lb-period')) {
+          per.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.frPeriod = per.dataset.frPeriod || 'weekly';
+            this._syncFrTabs();
+            this._loadFriendsRank();
           });
         }
       }
@@ -1370,6 +1441,7 @@
       if (this._ui['screen-challenges']) this._ui['screen-challenges'].classList.add('hidden');
       if (this._ui['screen-championship']) this._ui['screen-championship'].classList.add('hidden');
       if (this._ui['screen-leaderboard']) this._ui['screen-leaderboard'].classList.add('hidden');
+      if (this._ui['screen-friends']) this._ui['screen-friends'].classList.add('hidden');
       if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
       if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
       if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
@@ -1868,6 +1940,7 @@
 
     closeLeaderboard() {
       if (this._ui['screen-leaderboard']) this._ui['screen-leaderboard'].classList.add('hidden');
+      if (this._ui['screen-friends']) this._ui['screen-friends'].classList.add('hidden');
       if (this.mode === 'start') {
         this._ui['screen-start'].classList.remove('hidden');
         this._syncStartUI();
@@ -1894,6 +1967,13 @@
       this._ui['btn-lb-refresh'].disabled = false;
       this.lbOffset = 0;
       this.lbLoadedRows = [];
+      this.friends = Sky.FriendsManager ? new Sky.FriendsManager() : null;
+      this.frTab = 'friends';
+      this.frMode = 'time_trial';
+      this.frPeriod = 'weekly';
+      this.frPendingBlock = null;
+      this.frBlockedOpen = false;
+      this.frIncomingCount = 0;
       stateEl.classList.remove('hidden');
       stateEl.textContent = 'Loading rankings...';
       rowsEl.classList.add('hidden');
@@ -2011,6 +2091,581 @@
       } catch (err) {
         msgEl.textContent = (Sky.leaderboardUtils && Sky.leaderboardUtils.friendlyLbError(err)) || err.message;
         msgEl.classList.remove('hidden');
+      }
+    }
+
+    /* ----- Friends & Rivalry System V1 (Beta) ----- */
+    _setFrMsg(msg, isOk) {
+      const el = this._ui['fr-msg'];
+      if (!el) return;
+      if (!msg) { el.classList.add('hidden'); el.classList.remove('ok'); el.textContent = ''; return; }
+      el.textContent = msg;
+      el.classList.toggle('ok', Boolean(isOk));
+      el.classList.remove('hidden');
+    }
+
+    _syncFrBadges(reqCount, inviteCount) {
+      const rc = Math.max(0, Number(reqCount) || 0);
+      const ic = Math.max(0, Number(inviteCount) || 0);
+      this.frIncomingCount = rc + ic;
+      if (this._ui['fr-req-badge']) {
+        this._ui['fr-req-badge'].textContent = String(rc);
+        this._ui['fr-req-badge'].classList.toggle('hidden', rc <= 0);
+      }
+      if (this._ui['start-friends-badge']) {
+        this._ui['start-friends-badge'].textContent = String(this.frIncomingCount);
+        this._ui['start-friends-badge'].classList.toggle('hidden', this.frIncomingCount <= 0);
+      }
+    }
+
+    _syncFrTabs() {
+      for (const tab of document.querySelectorAll('.fr-tab')) {
+        const active = tab.dataset.frTab === this.frTab;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+      for (const p of ['friends', 'find', 'requests', 'rank']) {
+        if (this._ui[`fr-panel-${p}`]) this._ui[`fr-panel-${p}`].classList.toggle('hidden', this.frTab !== p);
+      }
+      for (const t of document.querySelectorAll('.fr-lb-tab')) {
+        const active = t.dataset.frMode === this.frMode;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+      for (const per of document.querySelectorAll('.fr-lb-period')) {
+        const active = per.dataset.frPeriod === this.frPeriod;
+        per.classList.toggle('active', active);
+        per.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+    }
+
+    _makeFrAvatar(avatarId) {
+      const av = document.createElement('span');
+      av.className = 'lb-avatar-badge';
+      const avDef = Sky.leaderboardUtils && Sky.leaderboardUtils.AVATAR_MAP.get(avatarId);
+      if (avDef) av.style.background = avDef.bg;
+      av.innerHTML = this._renderAvatarSvg(avatarId);
+      return av;
+    }
+
+    openFriends(initialTab) {
+      if (!this._ui['screen-friends']) return;
+      this._hideOverlays();
+      if (initialTab) this.frTab = initialTab;
+      this.frPendingBlock = null;
+      this._ui['fr-block-confirm'].classList.add('hidden');
+      this._setFrMsg('');
+      this._syncFrTabs();
+      this._ui['screen-friends'].classList.remove('hidden');
+      this._loadFriendsView();
+    }
+
+    closeFriends() {
+      if (this._ui['screen-friends']) this._ui['screen-friends'].classList.add('hidden');
+      this.frPendingBlock = null;
+      if (this.mode === 'race_lobby' && this._ui['screen-race-lobby']) {
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+      } else if (this.mode === 'start') {
+        this._ui['screen-start'].classList.remove('hidden');
+        this._syncStartUI();
+      }
+    }
+
+    _frFriendlyMode(mode) {
+      if (mode === 'survival') return 'Survival';
+      if (mode === 'championship') return 'Championship';
+      return 'Time Trial';
+    }
+
+    _frFormatDelta(mode, delta) {
+      if (mode === 'survival') return formatTime((Number(delta) || 0) / 1000);
+      return `${Number(delta || 0).toLocaleString()} pts`;
+    }
+
+    async _loadFriendsView() {
+      const disabledNote = this._ui['fr-disabled-note'];
+      const enabled = Boolean(this.friends && this.friends.isEnabled());
+      disabledNote.classList.toggle('hidden', enabled);
+      this._ui['btn-fr-refresh'].disabled = !enabled;
+      if (!enabled) {
+        for (const p of ['friends', 'find', 'requests', 'rank']) {
+          this._ui[`fr-panel-${p}`].classList.add('hidden');
+        }
+        this._syncFrBadges(0, 0);
+        return;
+      }
+      this._syncFrTabs();
+      try {
+        if (this.frTab === 'friends') {
+          const [frRes, reqRes, invRes] = await Promise.all([
+            this.friends.fetchFriends(),
+            this.friends.fetchRequests().catch(() => null),
+            this.friends.fetchRaceInvites().catch(() => null)
+          ]);
+          this._renderFriendsTab(frRes, invRes);
+          if (reqRes) this._syncFrBadges(reqRes.incoming_count || 0, (invRes && invRes.incoming_count) || 0);
+        } else if (this.frTab === 'requests') {
+          const [reqRes, invRes] = await Promise.all([
+            this.friends.fetchRequests(),
+            this.friends.fetchRaceInvites().catch(() => null)
+          ]);
+          this._renderFriendRequests(reqRes);
+          this._syncFrBadges(reqRes.incoming_count || 0, (invRes && invRes.incoming_count) || 0);
+        } else if (this.frTab === 'rank') {
+          await this._loadFriendsRank();
+        }
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    _renderFriendsTab(frRes, invRes) {
+      const friends = (frRes && Array.isArray(frRes.friends)) ? frRes.friends : [];
+      const blocked = (frRes && Array.isArray(frRes.blocked)) ? frRes.blocked : [];
+      const invIn = (invRes && Array.isArray(invRes.incoming)) ? invRes.incoming : [];
+      const invOut = (invRes && Array.isArray(invRes.outgoing)) ? invRes.outgoing : [];
+
+      this._ui['fr-count-tag'].textContent = String(friends.length);
+      this._ui['btn-fr-blocked-toggle'].textContent = `Blocked players (${blocked.length})`;
+
+      const invSec = this._ui['fr-invites-section'];
+      const invList = this._ui['fr-invites-list'];
+      invList.innerHTML = '';
+      const hasInv = invIn.length > 0 || invOut.length > 0;
+      invSec.classList.toggle('hidden', !hasInv);
+      for (const inv of invIn) {
+        const row = document.createElement('div');
+        row.className = 'fr-item fr-item-invite';
+        row.appendChild(this._makeFrAvatar(inv.avatar_id));
+        const info = document.createElement('div');
+        info.className = 'fr-item-info';
+        const nm = document.createElement('strong');
+        nm.textContent = inv.display_name;
+        const sub = document.createElement('span');
+        sub.textContent = `Kite Race invite · Room ${inv.room_code}`;
+        info.appendChild(nm); info.appendChild(sub);
+        row.appendChild(info);
+        const acts = document.createElement('div');
+        acts.className = 'fr-row-actions';
+        const acc = document.createElement('button');
+        acc.type = 'button'; acc.className = 'btn btn-primary btn-xs'; acc.textContent = 'JOIN RACE';
+        acc.addEventListener('click', () => this._acceptRaceInvite(inv.invite_id));
+        const dec = document.createElement('button');
+        dec.type = 'button'; dec.className = 'btn btn-secondary btn-xs'; dec.textContent = 'DECLINE';
+        dec.addEventListener('click', () => this._declineOrCancelInvite(inv.invite_id, 'decline'));
+        acts.appendChild(acc); acts.appendChild(dec);
+        row.appendChild(acts);
+        invList.appendChild(row);
+      }
+      for (const inv of invOut) {
+        const row = document.createElement('div');
+        row.className = 'fr-item';
+        row.appendChild(this._makeFrAvatar(inv.avatar_id));
+        const info = document.createElement('div');
+        info.className = 'fr-item-info';
+        const nm = document.createElement('strong');
+        nm.textContent = inv.display_name;
+        const sub = document.createElement('span');
+        sub.textContent = inv.status === 'expired' ? `Expired invite · ${inv.room_code}` : `Invite sent · Room ${inv.room_code}`;
+        info.appendChild(nm); info.appendChild(sub);
+        row.appendChild(info);
+        if (inv.status === 'pending') {
+          const can = document.createElement('button');
+          can.type = 'button'; can.className = 'btn btn-secondary btn-xs'; can.textContent = 'CANCEL';
+          can.addEventListener('click', () => this._declineOrCancelInvite(inv.invite_id, 'cancel'));
+          row.appendChild(can);
+        }
+        invList.appendChild(row);
+      }
+
+      const listEl = this._ui['fr-friends-list'];
+      listEl.innerHTML = '';
+      if (!friends.length) {
+        const empty = document.createElement('div');
+        empty.className = 'lb-state';
+        empty.textContent = 'No friends yet. Use FIND to add someone by exact nickname!';
+        listEl.appendChild(empty);
+      } else {
+        for (const f of friends) {
+          const row = document.createElement('div');
+          row.className = 'fr-item';
+          row.appendChild(this._makeFrAvatar(f.avatar_id));
+          const info = document.createElement('div');
+          info.className = 'fr-item-info';
+          const nm = document.createElement('strong');
+          nm.textContent = f.display_name;
+          const sub = document.createElement('span');
+          sub.textContent = 'Mutual Friend';
+          info.appendChild(nm); info.appendChild(sub);
+          row.appendChild(info);
+
+          const acts = document.createElement('div');
+          acts.className = 'fr-row-actions';
+          const ch = document.createElement('button');
+          ch.type = 'button'; ch.className = 'btn btn-accent btn-xs'; ch.textContent = 'CHALLENGE';
+          ch.addEventListener('click', () => this._challengeFriend(f.display_name));
+          const rk = document.createElement('button');
+          rk.type = 'button'; rk.className = 'btn btn-secondary btn-xs'; rk.textContent = 'RANKS';
+          rk.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.frTab = 'rank';
+            this._syncFrTabs();
+            this._loadFriendsRank();
+          });
+          const rm = document.createElement('button');
+          rm.type = 'button'; rm.className = 'btn btn-secondary btn-xs'; rm.textContent = 'REMOVE';
+          rm.addEventListener('click', () => this._removeFriend(f.display_name));
+          const bl = document.createElement('button');
+          bl.type = 'button'; bl.className = 'btn btn-secondary btn-xs'; bl.textContent = 'BLOCK';
+          bl.addEventListener('click', () => {
+            this.frPendingBlock = f.display_name;
+            this._ui['fr-block-confirm-text'].textContent = `Block ${f.display_name}? This removes them and prevents future requests/invites.`;
+            this._ui['fr-block-confirm'].classList.remove('hidden');
+          });
+          acts.appendChild(ch); acts.appendChild(rk); acts.appendChild(rm); acts.appendChild(bl);
+          row.appendChild(acts);
+          listEl.appendChild(row);
+        }
+      }
+
+      const blEl = this._ui['fr-blocked-list'];
+      blEl.innerHTML = '';
+      blEl.classList.toggle('hidden', !this.frBlockedOpen);
+      if (!blocked.length) {
+        const emptyB = document.createElement('div');
+        emptyB.className = 'fr-hint';
+        emptyB.textContent = 'No blocked players.';
+        blEl.appendChild(emptyB);
+      } else {
+        for (const b of blocked) {
+          const row = document.createElement('div');
+          row.className = 'fr-item';
+          row.appendChild(this._makeFrAvatar(b.avatar_id));
+          const info = document.createElement('div');
+          info.className = 'fr-item-info';
+          const nm = document.createElement('strong');
+          nm.textContent = b.display_name;
+          const sub = document.createElement('span');
+          sub.textContent = 'Blocked';
+          info.appendChild(nm); info.appendChild(sub);
+          row.appendChild(info);
+          const un = document.createElement('button');
+          un.type = 'button'; un.className = 'btn btn-secondary btn-xs'; un.textContent = 'UNBLOCK';
+          un.addEventListener('click', () => this._unblockPlayer(b.display_name));
+          row.appendChild(un);
+          blEl.appendChild(row);
+        }
+      }
+    }
+
+    async _searchFriend() {
+      if (!this.friends || !this.friends.isEnabled()) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      const resEl = this._ui['fr-search-result'];
+      resEl.innerHTML = '';
+      const q = this._ui['fr-search-input'].value.trim();
+      try {
+        const res = await this.friends.searchCandidate(q);
+        if (!res || !res.found) {
+          const empty = document.createElement('div');
+          empty.className = 'lb-state';
+          empty.textContent = res && res.invalid
+            ? 'Enter 3–16 letters, numbers, or underscores.'
+            : 'No available player matched that exact nickname.';
+          resEl.appendChild(empty);
+          return;
+        }
+        const row = document.createElement('div');
+        row.className = 'fr-item';
+        row.appendChild(this._makeFrAvatar(res.avatar_id));
+        const info = document.createElement('div');
+        info.className = 'fr-item-info';
+        const nm = document.createElement('strong');
+        nm.textContent = res.display_name;
+        const sub = document.createElement('span');
+        sub.textContent = 'Leaderboard Player';
+        info.appendChild(nm); info.appendChild(sub);
+        row.appendChild(info);
+
+        const acts = document.createElement('div');
+        acts.className = 'fr-row-actions';
+        if (res.relation === 'friends') {
+          const p = document.createElement('span'); p.className = 'fr-pill ok'; p.textContent = 'ALREADY FRIENDS';
+          acts.appendChild(p);
+        } else if (res.relation === 'pending_sent') {
+          const p = document.createElement('span'); p.className = 'fr-pill'; p.textContent = 'PENDING';
+          acts.appendChild(p);
+        } else if (res.relation === 'pending_received') {
+          const p = document.createElement('span'); p.className = 'fr-pill'; p.textContent = 'REQUEST RECEIVED';
+          acts.appendChild(p);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'btn btn-primary btn-xs'; btn.textContent = 'SEND REQUEST';
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            try {
+              await this.friends.sendRequest(res.display_name);
+              Sky.audio.playMissionComplete();
+              this._setFrMsg(`Friend request sent to ${res.display_name}!`, true);
+              this._searchFriend();
+            } catch (e) {
+              this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(e)) || e.message);
+              btn.disabled = false;
+            }
+          });
+          acts.appendChild(btn);
+        }
+        row.appendChild(acts);
+        resEl.appendChild(row);
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    _renderFriendRequests(reqRes) {
+      const inc = (reqRes && Array.isArray(reqRes.incoming)) ? reqRes.incoming : [];
+      const out = (reqRes && Array.isArray(reqRes.outgoing)) ? reqRes.outgoing : [];
+      const inEl = this._ui['fr-req-incoming'];
+      const outEl = this._ui['fr-req-outgoing'];
+      inEl.innerHTML = '';
+      outEl.innerHTML = '';
+
+      if (!inc.length) {
+        const e = document.createElement('div'); e.className = 'lb-state'; e.textContent = 'No incoming requests.';
+        inEl.appendChild(e);
+      } else {
+        for (const r of inc) {
+          const row = document.createElement('div');
+          row.className = 'fr-item';
+          row.appendChild(this._makeFrAvatar(r.avatar_id));
+          const info = document.createElement('div'); info.className = 'fr-item-info';
+          const nm = document.createElement('strong'); nm.textContent = r.display_name;
+          const sub = document.createElement('span'); sub.textContent = 'Wants to be friends';
+          info.appendChild(nm); info.appendChild(sub); row.appendChild(info);
+          const acts = document.createElement('div'); acts.className = 'fr-row-actions';
+          const acc = document.createElement('button'); acc.type = 'button'; acc.className = 'btn btn-primary btn-xs'; acc.textContent = 'ACCEPT';
+          acc.addEventListener('click', () => this._respondFriendReq(r.request_id, 'accept', r.display_name));
+          const dec = document.createElement('button'); dec.type = 'button'; dec.className = 'btn btn-secondary btn-xs'; dec.textContent = 'DECLINE';
+          dec.addEventListener('click', () => this._respondFriendReq(r.request_id, 'decline', r.display_name));
+          acts.appendChild(acc); acts.appendChild(dec); row.appendChild(acts);
+          inEl.appendChild(row);
+        }
+      }
+
+      if (!out.length) {
+        const e = document.createElement('div'); e.className = 'lb-state'; e.textContent = 'No pending sent requests.';
+        outEl.appendChild(e);
+      } else {
+        for (const r of out) {
+          const row = document.createElement('div');
+          row.className = 'fr-item';
+          row.appendChild(this._makeFrAvatar(r.avatar_id));
+          const info = document.createElement('div'); info.className = 'fr-item-info';
+          const nm = document.createElement('strong'); nm.textContent = r.display_name;
+          const sub = document.createElement('span'); sub.textContent = 'Pending response';
+          info.appendChild(nm); info.appendChild(sub); row.appendChild(info);
+          const can = document.createElement('button'); can.type = 'button'; can.className = 'btn btn-secondary btn-xs'; can.textContent = 'CANCEL';
+          can.addEventListener('click', () => this._respondFriendReq(r.request_id, 'cancel', r.display_name));
+          row.appendChild(can);
+          outEl.appendChild(row);
+        }
+      }
+    }
+
+    async _respondFriendReq(requestId, action, name) {
+      if (!this.friends) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      try {
+        await this.friends.respondRequest(requestId, action);
+        if (action === 'accept') {
+          Sky.audio.playMissionComplete();
+          this._setFrMsg(`You and ${name} are now friends!`, true);
+        } else if (action === 'decline') {
+          this._setFrMsg(`Declined request from ${name}.`, true);
+        } else {
+          this._setFrMsg(`Cancelled request to ${name}.`, true);
+        }
+        await this._loadFriendsView();
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+        this._loadFriendsView();
+      }
+    }
+
+    async _removeFriend(name) {
+      if (!this.friends) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      try {
+        await this.friends.removeFriend(name);
+        this._setFrMsg(`Removed ${name} from your friends list.`, true);
+        await this._loadFriendsView();
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    async _confirmBlockPlayer() {
+      const target = this.frPendingBlock;
+      this.frPendingBlock = null;
+      this._ui['fr-block-confirm'].classList.add('hidden');
+      if (!target || !this.friends) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      try {
+        await this.friends.blockPlayer(target);
+        this._setFrMsg(`Blocked ${target}. They can no longer send requests or invites.`, true);
+        await this._loadFriendsView();
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    async _unblockPlayer(name) {
+      if (!this.friends) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      try {
+        await this.friends.unblockPlayer(name);
+        this._setFrMsg(`Unblocked ${name}.`, true);
+        await this._loadFriendsView();
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    async _loadFriendsRank() {
+      if (!this.friends || !this.friends.isEnabled()) return;
+      const metaEl = this._ui['fr-lb-meta'];
+      const rowsEl = this._ui['fr-lb-rows'];
+      metaEl.textContent = 'Loading friends rankings...';
+      try {
+        const [lbRes, rvRes] = await Promise.all([
+          this.friends.fetchFriendsLeaderboard(this.frMode, this.frPeriod),
+          this.friends.fetchRivalrySummary(this.frPeriod)
+        ]);
+        const myRankStr = lbRes.my_rank ? `#${lbRes.my_rank} of ${lbRes.total_ranked}` : 'Unranked';
+        metaEl.textContent = `My Rank: ${myRankStr} · Friends: ${lbRes.total_friends || 0}`;
+        rowsEl.innerHTML = '';
+        const rows = Array.isArray(lbRes.rows) ? lbRes.rows : [];
+        if (!rows.length) {
+          const empty = document.createElement('div');
+          empty.className = 'lb-state';
+          empty.textContent = 'No qualifying scores in your friends circle yet.';
+          rowsEl.appendChild(empty);
+        } else {
+          for (const r of rows) {
+            const row = document.createElement('div');
+            row.className = `lb-row${r.is_me ? ' me' : ''}`;
+            const rk = document.createElement('span'); rk.className = 'lb-rank'; rk.textContent = `#${r.rank}`;
+            const av = this._makeFrAvatar(r.avatar_id);
+            const nm = document.createElement('span'); nm.className = 'lb-name'; nm.textContent = r.display_name;
+            const mt = this._formatLbMetric(this.frMode, r);
+            const mc = document.createElement('span'); mc.className = 'lb-metric'; mc.innerHTML = `${mt.main}<small>${mt.sub}</small>`;
+            row.appendChild(rk); row.appendChild(av); row.appendChild(nm); row.appendChild(mc);
+            rowsEl.appendChild(row);
+          }
+        }
+        this._renderRivalrySummary(rvRes);
+      } catch (err) {
+        metaEl.textContent = 'Could not load rankings.';
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    _renderRivalrySummary(rv) {
+      const textEl = this._ui['fr-rivalry-text'];
+      const modesEl = this._ui['fr-rivalry-modes'];
+      modesEl.innerHTML = '';
+      if (!rv || !rv.closest_rival) {
+        textEl.textContent = 'Play a ranked run and add friends to unlock rivalry comparisons!';
+      } else {
+        const c = rv.closest_rival;
+        const mLabel = this._frFriendlyMode(c.mode);
+        const gap = this._frFormatDelta(c.mode, c.delta);
+        if (c.status === 'behind') {
+          textEl.textContent = `You are ${gap} behind ${c.rival_name} in ${mLabel}.`;
+        } else if (c.status === 'ahead') {
+          textEl.textContent = `You are ${gap} ahead of ${c.rival_name} in ${mLabel}.`;
+        } else {
+          textEl.textContent = `You are tied with ${c.rival_name} in ${mLabel}!`;
+        }
+      }
+      const cats = (rv && Array.isArray(rv.categories)) ? rv.categories : [];
+      for (const c of cats) {
+        const chip = document.createElement('div');
+        chip.className = 'fr-rival-chip';
+        const title = document.createElement('span');
+        title.textContent = this._frFriendlyMode(c.mode);
+        const sub = document.createElement('small');
+        const gap = this._frFormatDelta(c.mode, c.delta);
+        if (c.status === 'unranked') sub.textContent = `Leader: ${c.rival_name}`;
+        else if (c.status === 'tied') sub.textContent = `Tied · ${c.rival_name}`;
+        else sub.textContent = `${c.status === 'ahead' ? '+' : '-'}${gap} vs ${c.rival_name}`;
+        chip.appendChild(title); chip.appendChild(sub);
+        modesEl.appendChild(chip);
+      }
+    }
+
+    async _challengeFriend(friendName) {
+      if (!this.friends || !this.friends.isEnabled()) return;
+      Sky.audio.playClick();
+      this._setFrMsg(`Creating race invitation for ${friendName}...`);
+      try {
+        const mgr = this._ensureRaceMgr();
+        if (!mgr || !mgr.isConfigured()) {
+          throw new Error('Online Kite Race is not available on this build.');
+        }
+        const myName = (this.leaderboard && this.leaderboard.profile && this.leaderboard.profile.display_name)
+          || (this._ui['race-name-input'] && this._ui['race-name-input'].value)
+          || 'Skykeeper';
+        if (!mgr.room || mgr.room.status !== 'waiting' || !mgr.roomCode) {
+          await mgr.createRoom(myName, this._raceLiveryId());
+        }
+        await this.friends.createRaceInvite(friendName, mgr.roomCode);
+        this._hideOverlays();
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+        this.mode = 'race_lobby';
+        this._setRaceMsg('race-lobby-msg', `Invited ${friendName} to room ${mgr.roomCode}!`);
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+      }
+    }
+
+    async _acceptRaceInvite(inviteId) {
+      if (!this.friends || !this.friends.isEnabled()) return;
+      Sky.audio.playClick();
+      this._setFrMsg('Joining friend race room...');
+      try {
+        const res = await this.friends.respondRaceInvite(inviteId, 'accept');
+        if (!res || !res.room_code) throw new Error('Invitation room unavailable.');
+        const mgr = this._ensureRaceMgr();
+        const myName = (this.leaderboard && this.leaderboard.profile && this.leaderboard.profile.display_name)
+          || (this._ui['race-name-input'] && this._ui['race-name-input'].value)
+          || 'Skykeeper';
+        await mgr.joinRoom(res.room_code, myName, this._raceLiveryId());
+        this._hideOverlays();
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+        this.mode = 'race_lobby';
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+        this._loadFriendsView();
+      }
+    }
+
+    async _declineOrCancelInvite(inviteId, action) {
+      if (!this.friends) return;
+      Sky.audio.playClick();
+      this._setFrMsg('');
+      try {
+        await this.friends.respondRaceInvite(inviteId, action);
+        this._setFrMsg(action === 'decline' ? 'Race invitation declined.' : 'Race invitation cancelled.', true);
+        await this._loadFriendsView();
+      } catch (err) {
+        this._setFrMsg((Sky.friendsUtils && Sky.friendsUtils.friendlyFriendsError(err)) || err.message);
+        this._loadFriendsView();
       }
     }
 

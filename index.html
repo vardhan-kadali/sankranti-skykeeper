@@ -278,6 +278,10 @@
           <button id="btn-leaderboard" class="btn btn-leaderboard" type="button">
             <span>GLOBAL LEADERBOARD</span>
           </button>
+          <button id="btn-friends" class="btn btn-friends" type="button">
+            <span>FRIENDS &amp; RIVALRY</span>
+            <span id="start-friends-badge" class="nav-count-badge hidden">0</span>
+          </button>
           <button id="btn-workshop" class="btn btn-workshop" type="button">
             KITE WORKSHOP
           </button>
@@ -960,6 +964,112 @@
       </div>
     </section>
 
+    <!-- FRIENDS & RIVALRY SYSTEM V1 (Beta — safely disabled until migration applied) -->
+    <section id="screen-friends" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="fr-title">
+      <div class="modal-card fr-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="ws-header">
+          <div>
+            <div class="modal-kicker">BETA · SOCIAL &amp; RIVALRY</div>
+            <h2 id="fr-title" class="modal-title ws-title">Friends &amp; Rivalry</h2>
+          </div>
+          <div class="lb-head-actions">
+            <button id="btn-fr-refresh" class="btn btn-secondary btn-sm" type="button">REFRESH</button>
+            <button id="btn-fr-back" class="btn btn-secondary btn-sm" type="button">BACK</button>
+          </div>
+        </div>
+
+        <div class="fr-tabs" role="tablist" aria-label="Friends sections">
+          <button type="button" class="fr-tab active" data-fr-tab="friends" role="tab" aria-selected="true">MY FRIENDS</button>
+          <button type="button" class="fr-tab" data-fr-tab="find" role="tab" aria-selected="false">FIND</button>
+          <button type="button" class="fr-tab" data-fr-tab="requests" role="tab" aria-selected="false">
+            <span>REQUESTS</span>
+            <span id="fr-req-badge" class="fr-tab-badge hidden">0</span>
+          </button>
+          <button type="button" class="fr-tab" data-fr-tab="rank" role="tab" aria-selected="false">RANK &amp; RIVALS</button>
+        </div>
+
+        <div id="fr-msg" class="race-msg fr-msg hidden" role="status"></div>
+
+        <div id="fr-disabled-note" class="lb-state hidden">
+          Friends &amp; Rivalry (Beta) is ready in code, waiting for the Supabase migration to be applied and enabled. All solo modes, Global Leaderboard &amp; Kite Race work normally!
+        </div>
+
+        <!-- Block confirmation strip (inline, compact, zero nested popups) -->
+        <div id="fr-block-confirm" class="fr-confirm hidden" role="alertdialog" aria-label="Confirm block player">
+          <span id="fr-block-confirm-text">Block this player?</span>
+          <div class="fr-row-actions">
+            <button id="btn-fr-block-yes" class="btn btn-danger btn-xs" type="button">BLOCK</button>
+            <button id="btn-fr-block-no" class="btn btn-secondary btn-xs" type="button">CANCEL</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: My Friends + Active Race Invitations + Blocked list -->
+        <div id="fr-panel-friends" class="fr-panel">
+          <div id="fr-invites-section" class="fr-subsection hidden">
+            <div class="fr-subhead">RACE INVITATIONS</div>
+            <div id="fr-invites-list" class="fr-list"></div>
+          </div>
+          <div class="fr-subhead">MY FRIENDS <span id="fr-count-tag" class="fr-count-tag">0</span></div>
+          <div id="fr-friends-list" class="fr-list">
+            <div class="lb-state">No friends yet. Use FIND to add someone by exact nickname!</div>
+          </div>
+          <div class="fr-blocked-wrap">
+            <button id="btn-fr-blocked-toggle" class="fr-link-btn" type="button">Blocked players (0)</button>
+            <div id="fr-blocked-list" class="fr-list hidden"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Find Players (exact normalized nickname only) -->
+        <div id="fr-panel-find" class="fr-panel hidden">
+          <p class="fr-hint">Search by exact leaderboard nickname (3–16 letters, numbers, or underscores). No public directory browsing.</p>
+          <div class="lb-profile-row">
+            <input id="fr-search-input" type="text" maxlength="16" placeholder="Exact nickname..." autocomplete="off">
+            <button id="btn-fr-search" class="btn btn-primary btn-sm" type="button">SEARCH</button>
+          </div>
+          <div id="fr-search-result" class="fr-list"></div>
+        </div>
+
+        <!-- TAB 3: Incoming & Sent Friend Requests -->
+        <div id="fr-panel-requests" class="fr-panel hidden">
+          <div class="fr-subhead">INCOMING REQUESTS</div>
+          <div id="fr-req-incoming" class="fr-list">
+            <div class="lb-state">No incoming requests.</div>
+          </div>
+          <div class="fr-subhead">SENT REQUESTS</div>
+          <div id="fr-req-outgoing" class="fr-list">
+            <div class="lb-state">No pending sent requests.</div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Friends Leaderboard + Closest Rivalry Summary -->
+        <div id="fr-panel-rank" class="fr-panel hidden">
+          <div id="fr-rivalry-card" class="fr-rivalry-card">
+            <div class="fr-subhead">CLOSEST RIVAL</div>
+            <div id="fr-rivalry-text" class="fr-rivalry-text">Add friends with qualifying scores to see your rivalry!</div>
+            <div id="fr-rivalry-modes" class="fr-rivalry-modes"></div>
+          </div>
+
+          <div class="lb-controls">
+            <div class="lb-tabs" role="tablist" aria-label="Friends leaderboard category">
+              <button type="button" class="fr-lb-tab active" data-fr-mode="time_trial" role="tab" aria-selected="true">TIME TRIAL</button>
+              <button type="button" class="fr-lb-tab" data-fr-mode="survival" role="tab" aria-selected="false">SURVIVAL</button>
+              <button type="button" class="fr-lb-tab" data-fr-mode="championship" role="tab" aria-selected="false">CHAMPIONSHIP</button>
+            </div>
+            <div class="lb-periods" role="tablist" aria-label="Friends leaderboard period">
+              <button type="button" class="fr-lb-period active" data-fr-period="weekly" role="tab" aria-selected="true">WEEKLY</button>
+              <button type="button" class="fr-lb-period" data-fr-period="all_time" role="tab" aria-selected="false">ALL-TIME</button>
+            </div>
+          </div>
+
+          <div id="fr-lb-meta" class="fr-lb-meta">My Rank: — · Friends: 0</div>
+          <div id="fr-lb-rows" class="lb-rows">
+            <div class="lb-state">No qualifying scores in your friends circle yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Animated Opening Story Cinematic (first launch or Replay Story) -->
     <div id="intro-overlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Sankranti Skykeeper opening story">
       <canvas id="intro-canvas" class="intro-canvas" aria-hidden="true"></canvas>
@@ -984,6 +1094,7 @@
   <script defer src="js/supabase-config.js"></script>
   <script defer src="js/race.js"></script>
   <script defer src="js/leaderboard.js"></script>
+  <script defer src="js/friends.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/intro.js"></script>
   <script defer src="js/game.js"></script>

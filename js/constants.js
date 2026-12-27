@@ -56,6 +56,9 @@
     surya: {
       id: 'surya',
       name: 'Surya Gold',
+      price: 0,
+      pattern: 'sunburst',
+      subtitle: 'Classic dawn crimson & sunburst gold',
       topLeft: '#e03e52',
       topRight: '#ffb703',
       bottomLeft: '#ffb703',
@@ -66,9 +69,77 @@
       tailB: '#ffb703',
       ribbon: '#ff9914'
     },
+    peacock: {
+      id: 'peacock',
+      name: 'Peacock Dream',
+      price: 25,
+      pattern: 'peacock',
+      subtitle: 'Sapphire & teal feather-eye motif',
+      topLeft: '#0e5a8a',
+      topRight: '#12a4b0',
+      bottomLeft: '#18a378',
+      bottomRight: '#093e63',
+      accent: '#ffe89c',
+      outline: '#0d2236',
+      tailA: '#0fa3b1',
+      tailB: '#26a66b',
+      ribbon: '#5ce1e6'
+    },
+    blaze: {
+      id: 'blaze',
+      name: 'Sankranti Blaze',
+      price: 45,
+      pattern: 'blaze',
+      subtitle: 'Fiery saffron chevrons & warm gold',
+      topLeft: '#f45d01',
+      topRight: '#ffc43d',
+      bottomLeft: '#ff8811',
+      bottomRight: '#c92c1d',
+      accent: '#fff7d6',
+      outline: '#38120c',
+      tailA: '#f45d01',
+      tailB: '#ffc43d',
+      ribbon: '#ff521b'
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Utsav',
+      price: 70,
+      pattern: 'rainbow',
+      subtitle: 'Festival prism bands & tricolor ribbons',
+      topLeft: '#ec4899',
+      topRight: '#ffb703',
+      bottomLeft: '#0fa3b1',
+      bottomRight: '#7b2cbf',
+      accent: '#fffef2',
+      outline: '#211638',
+      tailA: '#ec4899',
+      tailB: '#0fa3b1',
+      ribbon: '#ffbe0b',
+      tailColors: ['#e03e52', '#ff9914', '#26a66b', '#0fa3b1', '#7b2cbf']
+    },
+    royal: {
+      id: 'royal',
+      name: 'Royal Patang',
+      price: 100,
+      pattern: 'royal',
+      subtitle: 'Indigo & maroon gold lattice filigree',
+      topLeft: '#26215c',
+      topRight: '#8d1e42',
+      bottomLeft: '#6e1637',
+      bottomRight: '#1b1742',
+      accent: '#ffd166',
+      outline: '#161028',
+      tailA: '#8d1e42',
+      tailB: '#ffd166',
+      ribbon: '#f5b82e',
+      royalTrim: true
+    },
     mayur: {
       id: 'mayur',
       name: 'Mayur Teal',
+      price: 0,
+      pattern: 'sunburst',
       topLeft: '#0fa3b1',
       topRight: '#a8e063',
       bottomLeft: '#ffd166',
@@ -82,6 +153,8 @@
     gulal: {
       id: 'gulal',
       name: 'Gulal Rose',
+      price: 0,
+      pattern: 'sunburst',
       topLeft: '#ec4899',
       topRight: '#ffbe0b',
       bottomLeft: '#fb5607',
@@ -93,6 +166,9 @@
       ribbon: '#ec4899'
     }
   };
+
+  // Ordered showcase in the cosmetic Kite Workshop (zero gameplay differences!)
+  Sky.WORKSHOP_KITES = ['surya', 'peacock', 'blaze', 'rainbow', 'royal'];
 
   Sky.RIVAL_PALETTES = [
     { a: '#8338ec', b: '#ff006e', tail: '#8338ec' },

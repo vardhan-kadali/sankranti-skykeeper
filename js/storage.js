@@ -15,7 +15,9 @@
     audio: 'sankranti_skykeeper_audio_v1',
     tutorialDone: 'sankranti_skykeeper_tutorial_v1',
     timeTrialBest: 'sankranti_skykeeper_timetrial_best_v1',
-    introSeen: 'sankranti_skykeeper_intro_seen_v1'
+    introSeen: 'sankranti_skykeeper_intro_seen_v1',
+    workshopCoins: 'sankranti_skykeeper_workshop_coins_v1',
+    unlockedKites: 'sankranti_skykeeper_unlocked_kites_v1'
   };
 
   const DEFAULT_AUDIO = {
@@ -178,6 +180,72 @@
 
     setIntroSeen(seen) {
       return safeSet(KEYS.introSeen, seen ? '1' : '0');
+    },
+
+    getWorkshopCoins() {
+      const raw = safeGet(KEYS.workshopCoins);
+      if (!raw || !/^\d+$/.test(raw.trim())) return 0;
+      const num = parseInt(raw.trim(), 10);
+      return Number.isFinite(num) && num >= 0 ? num : 0;
+    },
+
+    addWorkshopCoins(delta) {
+      const gain = Math.floor(Number(delta) || 0);
+      const current = this.getWorkshopCoins();
+      if (gain <= 0) return current;
+      const next = Math.max(0, current + gain);
+      safeSet(KEYS.workshopCoins, next);
+      return next;
+    },
+
+    getUnlockedKites() {
+      const base = new Set(['surya']);
+      // Preserve legacy selected starter livery if player picked mayur/gulal before Workshop V1
+      const savedKite = safeGet(KEYS.kite);
+      if (savedKite === 'mayur' || savedKite === 'gulal') {
+        base.add(savedKite);
+      }
+      const raw = safeGet(KEYS.unlockedKites);
+      if (raw) {
+        try {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            for (const id of arr) {
+              if (typeof id === 'string' && Sky.KITE_LIVERIES && Sky.KITE_LIVERIES[id]) {
+                base.add(id);
+              }
+            }
+          }
+        } catch (_) {
+          // Corrupt storage safely falls back to defaults.
+        }
+      }
+      return Array.from(base);
+    },
+
+    isKiteUnlocked(id) {
+      return this.getUnlockedKites().includes(id);
+    },
+
+    unlockKiteWithCoins(id) {
+      const def = Sky.KITE_LIVERIES && Sky.KITE_LIVERIES[id];
+      const unlocked = this.getUnlockedKites();
+      const coins = this.getWorkshopCoins();
+      if (!def) {
+        return { ok: false, reason: 'invalid_kite', coins, unlocked };
+      }
+      if (unlocked.includes(id)) {
+        return { ok: false, reason: 'already_unlocked', coins, unlocked };
+      }
+      const price = Math.max(0, Math.floor(Number(def.price) || 0));
+      if (coins < price) {
+        return { ok: false, reason: 'insufficient_coins', coins, unlocked };
+      }
+      const newCoins = Math.max(0, coins - price);
+      const nextUnlocked = unlocked.concat([id]);
+      safeSet(KEYS.workshopCoins, newCoins);
+      safeSet(KEYS.unlockedKites, JSON.stringify(nextUnlocked));
+      return { ok: true, coins: newCoins, unlocked: nextUnlocked, price };
     }
   };
 })(window);

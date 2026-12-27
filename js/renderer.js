@@ -2424,11 +2424,95 @@
       ctx.restore();
     }
 
+    _drawKitePattern(ctx, s, livery) {
+      const pat = livery.pattern || 'sunburst';
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, -s); ctx.lineTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0);
+      ctx.closePath();
+      if (typeof ctx.clip === 'function') ctx.clip();
+
+      if (pat === 'peacock') {
+        // Iridescent peacock feather eye-spots on upper panels
+        for (const side of [-1, 1]) {
+          const ex = side * s * 0.36;
+          const ey = -s * 0.14;
+          ctx.fillStyle = '#ffe89c';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, s * 0.21, s * 0.15, side * -0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#26a66b';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, s * 0.14, s * 0.1, side * -0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0b2545';
+          ctx.beginPath();
+          ctx.arc(ex, ey, s * 0.065, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(255, 232, 156, 0.5)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, s * 0.28, s * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pat === 'blaze') {
+        // Bold saffron/gold flame chevrons sweeping outward
+        for (let i = 0; i < 3; i++) {
+          const off = -s * 0.36 + i * s * 0.32;
+          ctx.strokeStyle = i === 1 ? '#fff7d6' : '#ffd166';
+          ctx.lineWidth = i === 1 ? 2.6 : 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.72, off + s * 0.22);
+          ctx.lineTo(0, off - s * 0.18);
+          ctx.lineTo(s * 0.72, off + s * 0.22);
+          ctx.stroke();
+        }
+      } else if (pat === 'rainbow') {
+        // Vibrant diagonal festival prism bands
+        const bands = ['#e03e52', '#ff9914', '#ffd166', '#26a66b', '#0fa3b1', '#7b2cbf'];
+        const bw = (s * 2.4) / bands.length;
+        ctx.rotate(-Math.PI / 4);
+        for (let i = 0; i < bands.length; i++) {
+          ctx.fillStyle = bands[i];
+          ctx.fillRect(-s * 1.4, -s * 1.2 + i * bw, s * 2.8, bw + 0.8);
+        }
+      } else if (pat === 'royal') {
+        // Traditional diamond filigree lattice + antique gold border dots
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.68)';
+        ctx.lineWidth = 1.4;
+        for (const r of [s * 0.68, s * 0.44]) {
+          ctx.beginPath();
+          ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffd166';
+        for (const [dx, dy] of [[0, -s * 0.56], [s * 0.56, 0], [0, s * 0.56], [-s * 0.56, 0]]) {
+          ctx.beginPath();
+          ctx.arc(dx, dy, s * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Subtle sunlit paper-grain sheen on default kites
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 1;
+        for (const d of [-10, -4, 2]) {
+          ctx.beginPath();
+          ctx.moveTo(4, -s + 14 + d);
+          ctx.lineTo(s - 10 + d * 0.6, -4);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     _drawPlayerKite(ctx, kite, livery, time, nightAmt) {
-      // Smooth curved 2.5D silk ribbons trailing behind
-      this._drawRibbon(ctx, kite.ribbonLeft, livery.ribbon, 3.8);
-      this._drawRibbon(ctx, kite.ribbonRight, livery.ribbon, 3.8);
-      this._drawRibbon(ctx, kite.tail, livery.tailA, 5.4);
+      // Smooth curved 2.5D silk ribbons trailing behind (cosmetic tail palette per kite!)
+      const leftCol = (livery.tailColors && livery.tailColors[1]) || livery.ribbon;
+      const rightCol = (livery.tailColors && livery.tailColors[3]) || livery.tailB || livery.ribbon;
+      this._drawRibbon(ctx, kite.ribbonLeft, leftCol, 3.8);
+      this._drawRibbon(ctx, kite.ribbonRight, rightCol, 3.8);
+      this._drawRibbon(ctx, kite.tail, livery.tailA, livery.royalTrim ? 6.2 : 5.4);
 
       // Subtle hero halo so your kite ALWAYS stands out cleanly from rivals & clouds
       ctx.save();
@@ -2521,26 +2605,19 @@
       ctx.moveTo(0, s); ctx.lineTo(s, 0); ctx.lineTo(0, 0); ctx.closePath();
       ctx.fill();
 
-      // Subtle paper-grain diagonal sheen across top-right sunlit facet
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.lineWidth = 1;
-      for (const d of [-10, -4, 2]) {
-        ctx.beginPath();
-        ctx.moveTo(4, -s + 14 + d);
-        ctx.lineTo(s - 10 + d * 0.6, -4);
-        ctx.stroke();
-      }
+      // Unique cosmetic body pattern clipped cleanly to diamond paper
+      this._drawKitePattern(ctx, s, livery);
 
       // Crisp double outer border (outer dark ink + fine warm gold edge rim)
       ctx.strokeStyle = livery.outline;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = livery.royalTrim ? 3.4 : 3;
       ctx.beginPath();
       ctx.moveTo(0, -s); ctx.lineTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0);
       ctx.closePath();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(255, 245, 210, 0.52)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = livery.royalTrim ? 'rgba(255, 209, 102, 0.92)' : 'rgba(255, 245, 210, 0.52)';
+      ctx.lineWidth = livery.royalTrim ? 1.8 : 1.2;
       ctx.beginPath();
       ctx.moveTo(0, -s + 2.5); ctx.lineTo(s - 2.5, 0); ctx.lineTo(0, s - 2.5); ctx.lineTo(-s + 2.5, 0);
       ctx.closePath();
@@ -2693,4 +2770,69 @@
   }
 
   Sky.GameRenderer = GameRenderer;
+
+  // Shared preview renderer for the cosmetic Kite Workshop (identical artwork to gameplay!)
+  Sky.drawKitePreview = function (canvas, liveryId, time) {
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    const livery = (Sky.KITE_LIVERIES && Sky.KITE_LIVERIES[liveryId]) || Sky.KITE_LIVERIES.surya;
+    const dpr = Math.min(root.devicePixelRatio || 1, 2);
+    const cssW = canvas.clientWidth || canvas.width || 160;
+    const cssH = canvas.clientHeight || canvas.height || 160;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Subtle sunlit sky medallion backdrop
+    const bg = ctx.createRadialGradient(cssW * 0.5, cssH * 0.42, 8, cssW * 0.5, cssH * 0.45, Math.max(cssW, cssH) * 0.52);
+    bg.addColorStop(0, 'rgba(255, 244, 196, 0.72)');
+    bg.addColorStop(0.55, 'rgba(130, 196, 245, 0.36)');
+    bg.addColorStop(1, 'rgba(130, 196, 245, 0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    const t = time || 0;
+    const cx = cssW * 0.5 + Math.sin(t * 1.8) * 3;
+    const cy = cssH * 0.39 + Math.cos(t * 2.1) * 4;
+    const s = Math.min(cssW, cssH) * 0.25;
+    const tilt = Math.sin(t * 1.6) * 0.1;
+
+    // Animated flowing tail & side ribbons matching gameplay kite
+    const tailCols = livery.tailColors || [livery.tailA, livery.tailB || livery.ribbon, livery.ribbon];
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < Math.min(3, tailCols.length); i++) {
+      const side = i === 0 ? 0 : i === 1 ? -1 : 1;
+      ctx.strokeStyle = tailCols[i];
+      ctx.lineWidth = side === 0 ? (livery.royalTrim ? 5.2 : 4.2) : 2.8;
+      ctx.beginPath();
+      const sx = cx + side * s * 0.35;
+      const sy = cy + s * (side === 0 ? 0.92 : 0.48);
+      const sway1 = Math.sin(t * 4.5 + i * 1.2) * s * 0.42;
+      const sway2 = Math.cos(t * 3.8 + i) * s * 0.5;
+      ctx.moveTo(sx, sy);
+      ctx.bezierCurveTo(sx + sway1, sy + s * 0.65, sx - sway2, sy + s * 1.25, sx + sway1 * 0.55, sy + s * 1.68);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Reuse exact gameplay kite drawing logic via lightweight fake renderer shim
+    const fake = {
+      x: cx, y: cy, tilt, tension: 20, snapped: false, shieldTimer: 0,
+      tail: [], ribbonLeft: [], ribbonRight: []
+    };
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    const scaleRatio = s / 31;
+    ctx.scale(scaleRatio, scaleRatio);
+    ctx.translate(-cx, -cy);
+    const dummy = Object.create(GameRenderer.prototype);
+    dummy._drawRibbon = function () {};
+    dummy._drawPlayerKite(ctx, fake, livery, t, 0);
+    ctx.restore();
+  };
 })(window);

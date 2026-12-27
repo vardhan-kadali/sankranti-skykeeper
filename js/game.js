@@ -45,9 +45,19 @@
       // Persistent preferences & settings
       this.highScore = Sky.Storage.getHighScore();
       this.timeTrialBest = Sky.Storage.getTimeTrialBest ? Sky.Storage.getTimeTrialBest() : 0;
+      this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : 0;
+      this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : ['surya'];
       this.runStartBest = this.highScore;
       this.beatBestThisRun = false;
+      this._runCoinsAwarded = false;
+      this.wsPreviewId = 'surya';
+      this._wsRafId = 0;
+      this._wsTime = 0;
+      this._wsLastTs = 0;
       this.liveryId = Sky.Storage.getSelectedKite();
+      if (!this.unlockedKites.includes(this.liveryId)) {
+        this.liveryId = 'surya';
+      }
       this.settings = Sky.Storage.getSettings();
 
       // Game state
@@ -194,7 +204,9 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-workshop', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-workshop', 'ws-coins', 'ws-preview-canvas', 'ws-kite-name', 'ws-kite-desc', 'ws-kite-status',
+        'btn-ws-action', 'ws-feedback', 'ws-collection', 'btn-workshop-back',
         'intro-overlay', 'intro-canvas', 'btn-intro-skip', 'intro-caption',
         'rotate-screen', 'btn-rotate-menu',
         'hud-notice', 'hud-notice-kicker', 'hud-notice-text',
@@ -450,7 +462,9 @@
         }
 
         if (k === 'Escape') {
-          if (!this._ui['screen-settings'].classList.contains('hidden')) {
+          if (this._ui['screen-workshop'] && !this._ui['screen-workshop'].classList.contains('hidden')) {
+            this.closeWorkshop();
+          } else if (!this._ui['screen-settings'].classList.contains('hidden')) {
             this.closeSettings();
           } else if (!this._ui['screen-howto'].classList.contains('hidden')) {
             this.closeHowTo();
@@ -476,6 +490,7 @@
         }
 
         if (k === 'Enter' && this.mode !== 'intro' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
+            && (!this._ui['screen-workshop'] || this._ui['screen-workshop'].classList.contains('hidden'))
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -514,6 +529,17 @@
           this._requestLandscapeFullscreen();
           this.startTimeTrial();
         });
+      }
+      if (this._ui['btn-workshop']) {
+        this._ui['btn-workshop'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openWorkshop();
+        });
+        this._ui['btn-workshop-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeWorkshop();
+        });
+        this._ui['btn-ws-action'].addEventListener('click', () => this._handleWorkshopAction());
       }
       if (this._ui['btn-replay-story']) {
         this._ui['btn-replay-story'].addEventListener('click', () => {
@@ -974,6 +1000,7 @@
       this.raceRng = null;
       this.raceStunTimer = 0;
       this.timeTrialMode = Boolean(isTimeTrial);
+      this._runCoinsAwarded = false;
       this.lastSoloMode = this.timeTrialMode ? 'time_trial' : 'normal';
       document.body.classList.toggle('is-time-trial', this.timeTrialMode);
       if (this._ui['screen-gameover']) {
@@ -1145,6 +1172,8 @@
       this._ui['screen-gameover'].classList.add('hidden');
       this._ui['screen-howto'].classList.add('hidden');
       this._ui['screen-settings'].classList.add('hidden');
+      if (this._ui['screen-workshop']) this._ui['screen-workshop'].classList.add('hidden');
+      this._stopWorkshopPreview();
       if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
       if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
       if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
@@ -1186,6 +1215,186 @@
       this._ui['screen-race-menu'].classList.remove('hidden');
     }
 
+    _raceLiveryId() {
+      return ['surya', 'mayur', 'gulal'].includes(this.liveryId) ? this.liveryId : 'surya';
+    }
+
+    _awardWorkshopCoinsForRun() {
+      if (this._runCoinsAwarded || this.raceMode) return 0;
+      this._runCoinsAwarded = true;
+      const earned = Math.max(0, Math.floor(Number(this.tokensCollected) || 0));
+      if (earned > 0 && Sky.Storage && Sky.Storage.addWorkshopCoins) {
+        this.workshopCoins = Sky.Storage.addWorkshopCoins(earned);
+      } else if (Sky.Storage && Sky.Storage.getWorkshopCoins) {
+        this.workshopCoins = Sky.Storage.getWorkshopCoins();
+      }
+      return earned;
+    }
+
+    /* ----- Cosmetic-Only Kite Workshop Controller ----- */
+    openWorkshop() {
+      if (!this._ui['screen-workshop']) return;
+      this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : this.workshopCoins;
+      this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : this.unlockedKites;
+      const showcase = Sky.WORKSHOP_KITES || ['surya'];
+      this.wsPreviewId = showcase.includes(this.liveryId) ? this.liveryId : 'surya';
+      this._setWorkshopFeedback('', false);
+      this._hideOverlays();
+      this._renderWorkshopUI();
+      this._ui['screen-workshop'].classList.remove('hidden');
+      this._startWorkshopPreview();
+    }
+
+    closeWorkshop() {
+      this._stopWorkshopPreview();
+      if (this._ui['screen-workshop']) this._ui['screen-workshop'].classList.add('hidden');
+      if (this.mode === 'start') {
+        this._ui['screen-start'].classList.remove('hidden');
+        this._syncStartUI();
+      }
+    }
+
+    _setWorkshopFeedback(msg, isWarn) {
+      const el = this._ui['ws-feedback'];
+      if (!el) return;
+      if (!msg) {
+        el.textContent = '';
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = msg;
+      el.classList.toggle('warn', Boolean(isWarn));
+      el.classList.remove('hidden');
+    }
+
+    _renderWorkshopUI() {
+      const showcase = Sky.WORKSHOP_KITES || ['surya'];
+      if (this._ui['ws-coins']) this._ui['ws-coins'].textContent = this.workshopCoins.toLocaleString();
+      const def = Sky.KITE_LIVERIES[this.wsPreviewId] || Sky.KITE_LIVERIES.surya;
+      const unlocked = this.unlockedKites.includes(def.id);
+      const equipped = this.liveryId === def.id;
+      const price = Math.max(0, Math.floor(Number(def.price) || 0));
+
+      this._ui['ws-kite-name'].textContent = def.name;
+      this._ui['ws-kite-desc'].textContent = def.subtitle || 'Cosmetic kite design';
+      const statusEl = this._ui['ws-kite-status'];
+      statusEl.classList.toggle('locked', !unlocked);
+      statusEl.textContent = equipped ? 'EQUIPPED' : unlocked ? (price === 0 ? 'FREE STARTER' : 'UNLOCKED') : `${price} COINS`;
+
+      const actionBtn = this._ui['btn-ws-action'];
+      if (equipped) {
+        actionBtn.textContent = 'EQUIPPED';
+        actionBtn.disabled = true;
+      } else if (unlocked) {
+        actionBtn.textContent = 'SELECT KITE';
+        actionBtn.disabled = false;
+      } else {
+        actionBtn.textContent = `UNLOCK · ${price} COINS`;
+        actionBtn.disabled = this.workshopCoins < price;
+      }
+
+      const listEl = this._ui['ws-collection'];
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      for (const id of showcase) {
+        const k = Sky.KITE_LIVERIES[id];
+        if (!k) continue;
+        const kUnlocked = this.unlockedKites.includes(id);
+        const kEquipped = this.liveryId === id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `ws-item${id === this.wsPreviewId ? ' previewing' : ''}${kEquipped ? ' equipped' : ''}`;
+        btn.dataset.kiteId = id;
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', id === this.wsPreviewId ? 'true' : 'false');
+
+        const cv = document.createElement('canvas');
+        cv.className = 'ws-thumb';
+        cv.width = 58;
+        cv.height = 58;
+        btn.appendChild(cv);
+
+        const nm = document.createElement('span');
+        nm.className = 'ws-item-name';
+        nm.textContent = k.name;
+        btn.appendChild(nm);
+
+        const bd = document.createElement('span');
+        bd.className = `ws-item-badge${kUnlocked ? '' : ' locked'}`;
+        bd.textContent = kEquipped ? 'EQUIPPED' : kUnlocked ? 'OWNED' : `${k.price} COINS`;
+        btn.appendChild(bd);
+
+        btn.addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.wsPreviewId = id;
+          this._setWorkshopFeedback('', false);
+          this._renderWorkshopUI();
+        });
+        listEl.appendChild(btn);
+        if (Sky.drawKitePreview) Sky.drawKitePreview(cv, id, 0.3);
+      }
+      if (Sky.drawKitePreview && this._ui['ws-preview-canvas']) {
+        Sky.drawKitePreview(this._ui['ws-preview-canvas'], this.wsPreviewId, this._wsTime);
+      }
+    }
+
+    _handleWorkshopAction() {
+      const id = this.wsPreviewId;
+      const def = Sky.KITE_LIVERIES[id];
+      if (!def) return;
+      if (this.unlockedKites.includes(id)) {
+        Sky.audio.playClick();
+        this.liveryId = id;
+        Sky.Storage.setSelectedKite(id);
+        this._setWorkshopFeedback(`Equipped ${def.name}!`, false);
+        this._renderWorkshopUI();
+        return;
+      }
+      const res = Sky.Storage.unlockKiteWithCoins(id);
+      if (!res.ok) {
+        this._setWorkshopFeedback(
+          res.reason === 'insufficient_coins'
+            ? `Need ${Math.max(0, (def.price || 0) - res.coins)} more coins.`
+            : 'Already unlocked.',
+          true
+        );
+        return;
+      }
+      Sky.audio.playMissionComplete();
+      this.workshopCoins = res.coins;
+      this.unlockedKites = res.unlocked;
+      this.liveryId = id;
+      Sky.Storage.setSelectedKite(id);
+      this._setWorkshopFeedback(`Unlocked & equipped ${def.name}!`, false);
+      this._renderWorkshopUI();
+    }
+
+    _startWorkshopPreview() {
+      this._stopWorkshopPreview();
+      this._wsLastTs = performance.now();
+      const tick = (ts) => {
+        if (!this._ui['screen-workshop'] || this._ui['screen-workshop'].classList.contains('hidden')) {
+          this._wsRafId = 0;
+          return;
+        }
+        const dt = clamp((ts - this._wsLastTs) / 1000, 0.001, 0.05);
+        this._wsLastTs = ts;
+        this._wsTime += dt;
+        if (Sky.drawKitePreview && this._ui['ws-preview-canvas']) {
+          Sky.drawKitePreview(this._ui['ws-preview-canvas'], this.wsPreviewId, this._wsTime);
+        }
+        this._wsRafId = requestAnimationFrame(tick);
+      };
+      this._wsRafId = requestAnimationFrame(tick);
+    }
+
+    _stopWorkshopPreview() {
+      if (this._wsRafId) {
+        cancelAnimationFrame(this._wsRafId);
+        this._wsRafId = 0;
+      }
+    }
+
     async _raceCreate() {
       Sky.audio.playClick();
       const mgr = this._ensureRaceMgr();
@@ -1195,7 +1404,7 @@
       }
       this._setRaceMsg('race-menu-msg', 'Creating private room...');
       try {
-        await mgr.createRoom(this._ui['race-name-input'].value, this.liveryId);
+        await mgr.createRoom(this._ui['race-name-input'].value, this._raceLiveryId());
         this._setRaceMsg('race-menu-msg', '');
         this._hideOverlays();
         this._ui['screen-race-lobby'].classList.remove('hidden');
@@ -1214,7 +1423,7 @@
       }
       this._setRaceMsg('race-menu-msg', 'Joining room...');
       try {
-        await mgr.joinRoom(this._ui['race-code-input'].value, this._ui['race-name-input'].value, this.liveryId);
+        await mgr.joinRoom(this._ui['race-code-input'].value, this._ui['race-name-input'].value, this._raceLiveryId());
         this._setRaceMsg('race-menu-msg', '');
         this._hideOverlays();
         this._ui['screen-race-lobby'].classList.remove('hidden');
@@ -1242,7 +1451,7 @@
       Sky.audio.playClick();
       const me = (this.raceMgr.room.members || []).find((m) => m.is_me);
       try {
-        await this.raceMgr.setReady(!(me && me.is_ready), this.liveryId);
+        await this.raceMgr.setReady(!(me && me.is_ready), this._raceLiveryId());
       } catch (err) {
         this._setRaceMsg('race-lobby-msg', err.message || 'Could not update ready state.');
       }
@@ -1562,7 +1771,10 @@
       this._ui['go-best'].textContent = this.timeTrialBest.toLocaleString();
       this._ui['go-tokens'].textContent = String(this.tokensCollected);
       this._ui['go-combo'].textContent = `x${this.maxCombo}`;
-      this._ui['go-time'].textContent = formatTime(this.timeFlown);
+      const earnedCoins = this._awardWorkshopCoinsForRun();
+      this._ui['go-time'].textContent = earnedCoins > 0
+        ? `${formatTime(this.timeFlown)} · +${earnedCoins} coins`
+        : formatTime(this.timeFlown);
       this._ui['btn-restart'].textContent = 'PLAY AGAIN';
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'BACK TO MENU';
       this._ui['screen-gameover'].classList.remove('hidden');
@@ -1576,6 +1788,7 @@
       Sky.audio.updateAmbience(false, 0, 0);
       Sky.audio.playGameOver();
 
+      const earnedCoins = this._awardWorkshopCoinsForRun();
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
       }
@@ -1603,7 +1816,9 @@
       this._ui['go-stage'].textContent = this.endless ? 'ENDLESS' : `${this.stageIdx + 1} / 5`;
       this._ui['go-tokens'].textContent = String(this.tokensCollected);
       this._ui['go-combo'].textContent = `x${this.maxCombo}`;
-      this._ui['go-time'].textContent = formatTime(this.timeFlown);
+      this._ui['go-time'].textContent = earnedCoins > 0
+        ? `${formatTime(this.timeFlown)} · +${earnedCoins} coins`
+        : formatTime(this.timeFlown);
       this._renderMissionsList(this._ui['go-missions-list'], this._ui['go-mission-count']);
       this._ui['screen-gameover'].classList.remove('hidden');
     }
@@ -2005,6 +2220,7 @@
         this.kite.invuln = Math.max(this.kite.invuln, 2.0);
         this._pausedByOrientation = false;
         this.mode = 'celebration';
+        this._awardWorkshopCoinsForRun();
         this._syncOrientationState();
 
         this._clearNotice();

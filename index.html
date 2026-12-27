@@ -268,6 +268,9 @@
           <button id="btn-race-open" class="btn btn-secondary" type="button">
             KITE RACE (1v1)
           </button>
+          <button id="btn-workshop" class="btn btn-workshop" type="button">
+            KITE WORKSHOP
+          </button>
           <button id="btn-howto" class="btn btn-secondary" type="button">
             HOW TO PLAY
           </button>
@@ -727,6 +730,44 @@
       <h2 id="rotate-screen-title" class="rotate-screen-title">ROTATE YOUR PHONE TO PLAY</h2>
       <button id="btn-rotate-menu" class="rotate-menu-link" type="button">Menu</button>
     </div>
+
+    <!-- KITE WORKSHOP STUDIO (Cosmetic-Only Kite Collection) -->
+    <section id="screen-workshop" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="workshop-title">
+      <div class="modal-card workshop-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="ws-header">
+          <div>
+            <div class="modal-kicker">COSMETIC STUDIO</div>
+            <h2 id="workshop-title" class="modal-title ws-title">Kite Workshop</h2>
+          </div>
+          <div class="ws-wallet" aria-label="Workshop Coins">
+            <span class="ws-coin-dot" aria-hidden="true"></span>
+            <strong id="ws-coins">0</strong>
+            <span class="ws-coin-label">COINS</span>
+          </div>
+        </div>
+
+        <div class="ws-body">
+          <div class="ws-stage">
+            <canvas id="ws-preview-canvas" class="ws-preview-canvas" width="220" height="220" aria-label="Selected kite preview"></canvas>
+            <div class="ws-meta">
+              <strong id="ws-kite-name" class="ws-kite-name">Surya Gold</strong>
+              <p id="ws-kite-desc" class="ws-kite-desc">Classic dawn crimson &amp; sunburst gold</p>
+              <div id="ws-kite-status" class="ws-status-pill">EQUIPPED</div>
+              <button id="btn-ws-action" class="btn btn-primary ws-action-btn" type="button" disabled>EQUIPPED</button>
+              <p id="ws-feedback" class="ws-feedback hidden" role="status"></p>
+            </div>
+          </div>
+
+          <div id="ws-collection" class="ws-collection" role="listbox" aria-label="Kite designs"></div>
+        </div>
+
+        <div class="ws-footer">
+          <span class="ws-note">Cosmetic only · Earn 1 coin per token in completed solo runs</span>
+          <button id="btn-workshop-back" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </section>
 
     <!-- Animated Opening Story Cinematic (first launch or Replay Story) -->
     <div id="intro-overlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Sankranti Skykeeper opening story">

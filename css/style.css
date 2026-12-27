@@ -2374,24 +2374,620 @@ kbd {
     display: none;
   }
 
+  /* Compact, balanced mobile popup / modal system */
+  .overlay-screen {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding:
+      max(14px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .modal-card {
-    padding: 20px 16px 18px;
+    margin: auto 0;
+    width: 100%;
+    max-width: min(376px, 100%);
+    max-height: calc(100vh - 28px);
+    padding: 18px 15px 15px;
+    border-radius: 18px;
+    border-width: 2.5px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 14px 34px rgba(22, 18, 46, 0.34),
+      0 0 0 2px rgba(255, 224, 150, 0.25);
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @supports (height: 100dvh) {
+    .modal-card {
+      max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - max(14px, env(safe-area-inset-bottom)));
+    }
+  }
+
+  .start-card {
+    max-width: min(368px, 100%);
+    padding-top: 15px;
+  }
+
+  .compact-card,
+  .race-card {
+    max-width: min(344px, 100%);
+  }
+
+  .settings-card {
+    max-width: min(364px, 100%);
+  }
+
+  .howto-card,
+  .celebration-card,
+  .gameover-card {
+    max-width: min(392px, 100%);
+  }
+
+  .card-toran {
+    height: 6px;
+  }
+
+  .start-mute-btn {
+    top: 11px;
+    right: 10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .brand-emblem {
+    margin-bottom: -2px;
+  }
+
+  .logo-kite {
+    width: 68px;
+    height: 54px;
+  }
+
+  .festival-badge {
+    font-size: 0.62rem;
+    padding: 2px 9px;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+
+  .title-top {
+    font-size: 0.78rem;
+    letter-spacing: 0.26em;
+    margin-bottom: 2px;
+  }
+
+  .title-main {
+    font-size: clamp(1.72rem, 8.2vw, 2.15rem);
+  }
+
+  .tagline {
+    font-size: 0.78rem;
+    line-height: 1.38;
+    margin: 7px auto 10px;
+    max-width: 310px;
+  }
+
+  .best-strip {
+    padding: 4px 12px;
+    gap: 6px;
+    font-size: 0.7rem;
+    margin-bottom: 10px;
+  }
+
+  .best-strip strong {
+    font-size: 0.88rem;
+  }
+
+  .livery-picker {
+    margin-bottom: 12px;
+  }
+
+  .picker-label {
+    font-size: 0.62rem;
+    margin-bottom: 6px;
   }
 
   .livery-options {
-    gap: 6px;
+    gap: 7px;
   }
 
   .livery-btn {
-    padding: 6px 10px;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 6px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+  }
+
+  .mini-kite {
+    width: 24px;
+    height: 28px;
+  }
+
+  .modal-kicker {
+    font-size: 0.62rem;
+    letter-spacing: 0.14em;
+    margin-bottom: 3px;
+  }
+
+  .modal-title {
+    font-size: 1.38rem;
+    line-height: 1.14;
+    margin-bottom: 5px;
+    overflow-wrap: anywhere;
+  }
+
+  .modal-subtitle {
+    font-size: 0.8rem;
+    line-height: 1.38;
+    margin-bottom: 12px;
+  }
+
+  .rank-badge {
+    font-size: 0.64rem;
+    padding: 3px 10px;
+    margin: 2px 0 6px;
+    letter-spacing: 0.08em;
+  }
+
+  .new-best-ribbon {
+    font-size: 0.66rem;
+    padding: 3px 11px;
+    margin-bottom: 6px;
+  }
+
+  .btn {
+    min-height: 44px;
+    min-width: 0;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    letter-spacing: 0.05em;
+    line-height: 1.16;
+    gap: 6px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .btn-primary {
+    min-width: 0;
+    box-shadow: 0 3px 0 #9f1d2e, 0 7px 16px rgba(224, 62, 82, 0.34);
+  }
+
+  .btn-sm {
+    min-height: 40px;
+    padding: 7px 11px;
+    font-size: 0.74rem;
+  }
+
+  .btn-svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .btn-row {
+    gap: 7px;
+  }
+
+  .btn-stack {
+    gap: 7px;
+  }
+
+  .btn-stack .btn {
+    width: 100%;
+  }
+
+  .start-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+
+  .start-actions #btn-play,
+  .start-actions #btn-race-open {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .start-actions #btn-howto,
+  .start-actions #btn-settings {
+    width: 100%;
+    padding: 9px 8px;
+    font-size: 0.74rem;
+    letter-spacing: 0.04em;
+    gap: 5px;
+  }
+
+  .celebration-card .btn-row,
+  .gameover-card .btn-row {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .celebration-card .btn-row .btn,
+  .gameover-card .btn-row .btn {
+    width: 100%;
+  }
+
+  .controls-strip {
+    margin-top: 10px;
+    padding-top: 8px;
+    gap: 5px 10px;
+    font-size: 0.66rem;
+  }
+
+  .press-hint {
+    margin-top: 8px;
+    font-size: 0.68rem;
+  }
+
+  .mini-stats {
+    gap: 6px;
+    margin: 10px 0 13px;
+  }
+
+  .mini-stat {
+    padding: 7px 4px;
+    border-radius: 10px;
+  }
+
+  .mini-stat span {
+    font-size: 0.56rem;
+  }
+
+  .mini-stat strong {
+    font-size: 0.96rem;
+  }
+
+  .stats-grid {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .stat-box {
+    padding: 8px 6px;
+    border-radius: 11px;
+    min-width: 0;
+  }
+
+  .stat-label {
+    font-size: 0.56rem;
+  }
+
+  .stat-value {
+    font-size: 1.02rem;
+  }
+
+  .go-time-line {
+    margin: -4px 0 10px;
+    font-size: 0.72rem;
+  }
+
+  .celeb-telugu {
+    font-size: 0.92rem;
+    margin-bottom: 2px;
+  }
+
+  .celeb-title {
+    font-size: clamp(1.32rem, 6.2vw, 1.65rem);
+  }
+
+  .celeb-sub {
+    margin-bottom: 10px;
   }
 
   .celeb-stats {
     grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 10px;
   }
 
   .celeb-stats .stat-highlight {
     grid-column: 1 / -1;
+  }
+
+  .missions-summary {
+    margin: 0 0 12px;
+    padding: 8px 9px;
+    border-radius: 11px;
+  }
+
+  .summary-heading {
+    font-size: 0.62rem;
+    margin-bottom: 5px;
+    gap: 6px;
+  }
+
+  .missions-chip-list {
+    gap: 5px;
+  }
+
+  .mission-chip {
+    font-size: 0.66rem;
+    padding: 3px 8px;
+  }
+
+  /* How To Play */
+  .howto-grid {
+    gap: 7px;
+    margin: 10px 0;
+  }
+
+  .howto-item {
+    gap: 9px;
+    padding: 8px 9px;
+    border-radius: 11px;
+  }
+
+  .howto-badge {
+    min-width: 46px;
+    padding: 4px 6px;
+    font-size: 0.62rem;
+  }
+
+  .howto-item h3 {
+    font-size: 0.82rem;
+  }
+
+  .howto-item p {
+    font-size: 0.74rem;
+    line-height: 1.36;
+  }
+
+  .howto-section {
+    margin-top: 10px;
+  }
+
+  .howto-section h3 {
+    font-size: 0.78rem;
+    margin-bottom: 5px;
+  }
+
+  .howto-note {
+    font-size: 0.74rem;
+    line-height: 1.38;
+  }
+
+  .legend-chip {
+    padding: 5px 7px;
+    font-size: 0.7rem;
+    gap: 6px;
+  }
+
+  .legend-svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .shape-key-chip {
+    padding: 6px 8px;
+    font-size: 0.72rem;
+    gap: 6px;
+  }
+
+  .howto-footer {
+    margin-top: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .howto-footer .btn-ghost.btn-sm {
+    padding: 7px 8px;
+  }
+
+  /* Settings */
+  .settings-list {
+    gap: 7px;
+    margin: 10px 0 2px;
+  }
+
+  .setting-audio-group,
+  .setting-row {
+    padding: 8px 10px;
+    border-radius: 11px;
+    gap: 8px;
+  }
+
+  .setting-row-head {
+    gap: 8px;
+  }
+
+  .setting-row-head strong,
+  .setting-row strong {
+    font-size: 0.8rem;
+  }
+
+  .setting-sub {
+    font-size: 0.67rem;
+    line-height: 1.28;
+  }
+
+  .toggle-btn {
+    min-width: 56px;
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 0.68rem;
+  }
+
+  .slider-row {
+    gap: 8px;
+  }
+
+  .audio-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .audio-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .slider-val {
+    min-width: 32px;
+    font-size: 0.72rem;
+  }
+
+  /* Online Kite Race popups */
+  .beta-badge {
+    font-size: 0.58rem;
+    padding: 2px 8px;
+    margin: 0 0 4px;
+  }
+
+  .race-note {
+    font-size: 0.74rem;
+    line-height: 1.36;
+    margin-bottom: 10px;
+  }
+
+  .race-field {
+    margin-bottom: 9px;
+    font-size: 0.6rem;
+  }
+
+  .race-field input,
+  .race-code-input {
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .race-divider {
+    margin: 10px 0 8px;
+    font-size: 0.58rem;
+  }
+
+  .race-join-row {
+    gap: 6px;
+  }
+
+  .race-code-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    letter-spacing: 0.14em;
+  }
+
+  .race-join-row .btn {
+    flex: 0 0 auto;
+    padding: 9px 14px;
+  }
+
+  .race-code-box {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    margin: 8px 0 10px;
+    border-radius: 12px;
+  }
+
+  .race-lobby-code {
+    font-size: 1.28rem;
+    letter-spacing: 0.16em;
+  }
+
+  .race-seats {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .race-seat {
+    padding: 7px 6px;
+    border-radius: 10px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .race-seat strong {
+    font-size: 0.82rem;
+  }
+
+  .race-msg {
+    margin: 8px 0 2px;
+    padding: 6px 8px;
+    font-size: 0.7rem;
+    overflow-wrap: anywhere;
+  }
+
+  #screen-race-menu .howto-footer {
+    justify-content: center;
+    margin-top: 8px;
+  }
+
+  /* Compact non-modal popups / toasts */
+  .stage-banner {
+    padding: 9px 16px;
+    border-radius: 14px;
+    border-width: 2px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .banner-kicker {
+    font-size: 0.62rem;
+  }
+
+  .banner-title {
+    font-size: 1.18rem;
+  }
+
+  .banner-sub {
+    font-size: 0.74rem;
+  }
+
+  .banner-challenge {
+    margin-top: 4px;
+    font-size: 0.64rem;
+  }
+
+  .alert-toast {
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    font-size: 0.72rem;
+    padding: 5px 12px;
+    border-radius: 14px;
+  }
+
+  .mission-toast {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: 184px;
+    padding: 6px 11px;
+    border-radius: 12px;
+    white-space: normal;
+    max-width: min(220px, calc(100vw - 24px));
+  }
+
+  .mission-toast-title {
+    font-size: 0.88rem;
+  }
+
+  .mission-toast-reward {
+    font-size: 0.68rem;
+  }
+
+  .flight-hint {
+    padding: 6px 9px 7px;
+    border-radius: 11px;
+    width: min(214px, calc(100vw - 24px));
+  }
+
+  .flight-hint-step {
+    font-size: 0.74rem;
   }
 
   .touch-controls {
@@ -2426,6 +3022,112 @@ kbd {
   }
 }
 
+@media (max-width: 360px) {
+  .overlay-screen {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .modal-card {
+    padding: 15px 12px 13px;
+    border-radius: 16px;
+  }
+
+  @supports (height: 100dvh) {
+    .modal-card {
+      max-height: calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
+    }
+  }
+
+  .start-card {
+    padding-top: 13px;
+  }
+
+  .modal-title {
+    font-size: 1.28rem;
+  }
+
+  .start-actions .btn {
+    font-size: 0.8rem;
+    padding: 9px 10px;
+  }
+
+  .start-actions #btn-howto,
+  .start-actions #btn-settings {
+    font-size: 0.7rem;
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .start-actions #btn-settings .btn-svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .howto-footer {
+    gap: 6px;
+  }
+
+  .race-lobby-code {
+    font-size: 1.15rem;
+    letter-spacing: 0.12em;
+  }
+
+  .race-seats {
+    gap: 5px;
+  }
+
+  .race-seat strong {
+    font-size: 0.76rem;
+  }
+
+  .celeb-stats .stat-value,
+  .stats-grid .stat-value {
+    font-size: 0.96rem;
+  }
+}
+
+@media (max-width: 480px) and (max-height: 640px) {
+  .start-card {
+    padding-top: 12px;
+    padding-bottom: 11px;
+  }
+
+  .logo-kite {
+    width: 56px;
+    height: 46px;
+  }
+
+  .title-main {
+    font-size: clamp(1.58rem, 7.8vw, 1.9rem);
+  }
+
+  .tagline {
+    font-size: 0.72rem;
+    line-height: 1.32;
+    margin: 5px auto 8px;
+  }
+
+  .best-strip {
+    margin-bottom: 8px;
+  }
+
+  .livery-picker {
+    margin-bottom: 9px;
+  }
+
+  .livery-btn {
+    padding: 5px 6px;
+  }
+
+  .start-actions {
+    gap: 6px;
+  }
+}
+
 @media (pointer: coarse) {
   .touch-controls {
     display: flex;
@@ -2444,7 +3146,8 @@ kbd {
     display: inline;
   }
 
-  .controls-strip {
+  .controls-strip,
+  .press-hint {
     display: none;
   }
 }

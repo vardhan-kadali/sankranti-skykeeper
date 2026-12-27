@@ -271,6 +271,10 @@
           <button id="btn-workshop" class="btn btn-workshop" type="button">
             KITE WORKSHOP
           </button>
+          <button id="btn-challenges" class="btn btn-challenges" type="button">
+            <span>DAILY CHALLENGES</span>
+            <span id="start-challenges-badge" class="nav-count-badge">0/3</span>
+          </button>
           <button id="btn-howto" class="btn btn-secondary" type="button">
             HOW TO PLAY
           </button>
@@ -765,6 +769,42 @@
         <div class="ws-footer">
           <span class="ws-note">Cosmetic only · Earn 1 coin per token in completed solo runs</span>
           <button id="btn-workshop-back" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- DAILY SANKRANTI CHALLENGES (Local-date rewards: 50 Workshop Coins/day) -->
+    <section id="screen-challenges" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="challenges-title">
+      <div class="modal-card challenges-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="ws-header">
+          <div>
+            <div class="modal-kicker">TODAY · <span id="dc-date">----</span></div>
+            <h2 id="challenges-title" class="modal-title ws-title">Daily Challenges</h2>
+          </div>
+          <div class="ws-wallet" aria-label="Workshop Coins">
+            <span class="ws-coin-dot" aria-hidden="true"></span>
+            <strong id="dc-coins">0</strong>
+            <span class="ws-coin-label">COINS</span>
+          </div>
+        </div>
+
+        <div class="dc-summary">
+          <div class="dc-summary-item">
+            <span>REMAINING</span>
+            <strong id="dc-remaining">3 left</strong>
+          </div>
+          <div class="dc-summary-item">
+            <span>TODAY'S BONUS</span>
+            <strong id="dc-earned">0 / 50 coins</strong>
+          </div>
+        </div>
+
+        <div id="dc-list" class="dc-list" aria-label="Daily challenges list"></div>
+
+        <div class="ws-footer">
+          <span class="ws-note">Resets at local midnight · Client-side tracking only</span>
+          <button id="btn-challenges-back" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
         </div>
       </div>
     </section>

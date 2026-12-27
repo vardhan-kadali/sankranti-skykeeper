@@ -496,4 +496,32 @@
       icon: '★'
     }
   ];
+
+  /* Daily Sankranti Challenges (resets locally per YYYY-MM-DD; total = 50 Workshop Coins) */
+  Sky.DAILY_CHALLENGES = [
+    {
+      id: 'kite_collector',
+      title: 'Kite Collector',
+      desc: 'Collect 12 tokens in one completed valid solo run.',
+      target: 12,
+      reward: 15,
+      unit: 'tokens'
+    },
+    {
+      id: 'time_trial_ace',
+      title: 'Time Trial Ace',
+      desc: 'Score 200+ pts in one completed 60s Time Trial.',
+      target: 200,
+      reward: 20,
+      unit: 'pts'
+    },
+    {
+      id: 'festival_flyer',
+      title: 'Festival Flyer',
+      desc: 'Complete 2 valid solo runs (Fly Now or Time Trial).',
+      target: 2,
+      reward: 15,
+      unit: 'runs'
+    }
+  ];
 })(window);

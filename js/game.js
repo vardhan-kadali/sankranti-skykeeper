@@ -50,6 +50,12 @@
       this.runStartBest = this.highScore;
       this.beatBestThisRun = false;
       this._runCoinsAwarded = false;
+      this._runCoinsEarned = 0;
+      this._runSeq = 0;
+      this._runId = '';
+      this._runChallengesRecorded = false;
+      this._runDailyCoins = 0;
+      this.dailyChallenges = Sky.Storage.getDailyChallenges ? Sky.Storage.getDailyChallenges() : null;
       this.wsPreviewId = 'surya';
       this._wsRafId = 0;
       this._wsTime = 0;
@@ -204,9 +210,10 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-workshop', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
         'screen-workshop', 'ws-coins', 'ws-preview-canvas', 'ws-kite-name', 'ws-kite-desc', 'ws-kite-status',
         'btn-ws-action', 'ws-feedback', 'ws-collection', 'btn-workshop-back',
+        'screen-challenges', 'dc-date', 'dc-coins', 'dc-remaining', 'dc-earned', 'dc-list', 'btn-challenges-back',
         'intro-overlay', 'intro-canvas', 'btn-intro-skip', 'intro-caption',
         'rotate-screen', 'btn-rotate-menu',
         'hud-notice', 'hud-notice-kicker', 'hud-notice-text',
@@ -462,7 +469,9 @@
         }
 
         if (k === 'Escape') {
-          if (this._ui['screen-workshop'] && !this._ui['screen-workshop'].classList.contains('hidden')) {
+          if (this._ui['screen-challenges'] && !this._ui['screen-challenges'].classList.contains('hidden')) {
+            this.closeChallenges();
+          } else if (this._ui['screen-workshop'] && !this._ui['screen-workshop'].classList.contains('hidden')) {
             this.closeWorkshop();
           } else if (!this._ui['screen-settings'].classList.contains('hidden')) {
             this.closeSettings();
@@ -491,6 +500,7 @@
 
         if (k === 'Enter' && this.mode !== 'intro' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
             && (!this._ui['screen-workshop'] || this._ui['screen-workshop'].classList.contains('hidden'))
+            && (!this._ui['screen-challenges'] || this._ui['screen-challenges'].classList.contains('hidden'))
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -540,6 +550,16 @@
           this.closeWorkshop();
         });
         this._ui['btn-ws-action'].addEventListener('click', () => this._handleWorkshopAction());
+      }
+      if (this._ui['btn-challenges']) {
+        this._ui['btn-challenges'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openChallenges();
+        });
+        this._ui['btn-challenges-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeChallenges();
+        });
       }
       if (this._ui['btn-replay-story']) {
         this._ui['btn-replay-story'].addEventListener('click', () => {
@@ -842,6 +862,14 @@
     _syncStartUI() {
       this._ui['start-best'].textContent = this.highScore.toLocaleString();
       this._syncLiveryButtons();
+      if (this._ui['start-challenges-badge'] && Sky.Storage.getDailyChallenges) {
+        this.dailyChallenges = Sky.Storage.getDailyChallenges();
+        const defs = Sky.DAILY_CHALLENGES || [];
+        const doneCount = defs.filter((d) => this.dailyChallenges.challenges[d.id] && this.dailyChallenges.challenges[d.id].completed).length;
+        const total = defs.length || 3;
+        this._ui['start-challenges-badge'].textContent = doneCount >= total ? `${total}/${total} ✓` : `${doneCount}/${total}`;
+        this._ui['start-challenges-badge'].classList.toggle('done', doneCount >= total);
+      }
     }
 
     _syncMuteIcon() {
@@ -1001,6 +1029,11 @@
       this.raceStunTimer = 0;
       this.timeTrialMode = Boolean(isTimeTrial);
       this._runCoinsAwarded = false;
+      this._runCoinsEarned = 0;
+      this._runSeq += 1;
+      this._runId = `${Date.now()}_${this._runSeq}_${Math.random().toString(36).slice(2, 8)}`;
+      this._runChallengesRecorded = false;
+      this._runDailyCoins = 0;
       this.lastSoloMode = this.timeTrialMode ? 'time_trial' : 'normal';
       document.body.classList.toggle('is-time-trial', this.timeTrialMode);
       if (this._ui['screen-gameover']) {
@@ -1174,6 +1207,7 @@
       this._ui['screen-settings'].classList.add('hidden');
       if (this._ui['screen-workshop']) this._ui['screen-workshop'].classList.add('hidden');
       this._stopWorkshopPreview();
+      if (this._ui['screen-challenges']) this._ui['screen-challenges'].classList.add('hidden');
       if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
       if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
       if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
@@ -1220,15 +1254,132 @@
     }
 
     _awardWorkshopCoinsForRun() {
-      if (this._runCoinsAwarded || this.raceMode) return 0;
+      if (this.raceMode) return 0;
+      if (this._runCoinsAwarded) return this._runCoinsEarned;
       this._runCoinsAwarded = true;
       const earned = Math.max(0, Math.floor(Number(this.tokensCollected) || 0));
+      this._runCoinsEarned = earned;
       if (earned > 0 && Sky.Storage && Sky.Storage.addWorkshopCoins) {
         this.workshopCoins = Sky.Storage.addWorkshopCoins(earned);
       } else if (Sky.Storage && Sky.Storage.getWorkshopCoins) {
         this.workshopCoins = Sky.Storage.getWorkshopCoins();
       }
       return earned;
+    }
+
+    _recordDailyChallengesForRun() {
+      if (this.raceMode || !this._runId) {
+        return { newlyCompleted: [], coinsAwarded: 0 };
+      }
+      if (this._runChallengesRecorded) {
+        return { newlyCompleted: [], coinsAwarded: this._runDailyCoins };
+      }
+      if (!Sky.Storage || !Sky.Storage.recordDailyChallengeRun) {
+        return { newlyCompleted: [], coinsAwarded: 0 };
+      }
+      this._runChallengesRecorded = true;
+      const res = Sky.Storage.recordDailyChallengeRun({
+        runId: this._runId,
+        mode: this.timeTrialMode ? 'time_trial' : 'normal',
+        completed: true,
+        isRace: false,
+        tokensCollected: this.tokensCollected,
+        score: this.score
+      });
+      this.dailyChallenges = res.state;
+      this.workshopCoins = res.coins;
+      this._runDailyCoins = res.coinsAwarded || 0;
+      if (res.newlyCompleted && res.newlyCompleted.length > 0 && res.coinsAwarded > 0) {
+        const msg = res.newlyCompleted.length === 1
+          ? `${res.newlyCompleted[0].title} · +${res.coinsAwarded} coins`
+          : `${res.newlyCompleted.length} completed · +${res.coinsAwarded} coins`;
+        this._showNotice(msg, 'notice-reward', 3.2, 4, 'DAILY REWARD');
+      }
+      return res;
+    }
+
+    /* ----- Daily Sankranti Challenges Screen ----- */
+    openChallenges() {
+      if (!this._ui['screen-challenges']) return;
+      this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : this.workshopCoins;
+      this.dailyChallenges = Sky.Storage.getDailyChallenges ? Sky.Storage.getDailyChallenges() : this.dailyChallenges;
+      this._hideOverlays();
+      this._renderChallengesUI();
+      this._ui['screen-challenges'].classList.remove('hidden');
+    }
+
+    closeChallenges() {
+      if (this._ui['screen-challenges']) this._ui['screen-challenges'].classList.add('hidden');
+      if (this.mode === 'start') {
+        this._ui['screen-start'].classList.remove('hidden');
+        this._syncStartUI();
+      }
+    }
+
+    _renderChallengesUI() {
+      const state = this.dailyChallenges || (Sky.Storage.getDailyChallenges ? Sky.Storage.getDailyChallenges() : { date: '', challenges: {}, earnedCoins: 0 });
+      const defs = Sky.DAILY_CHALLENGES || [];
+      const totalReward = defs.reduce((s, d) => s + (Number(d.reward) || 0), 0);
+      const doneCount = defs.filter((d) => state.challenges[d.id] && state.challenges[d.id].completed).length;
+      const remaining = Math.max(0, defs.length - doneCount);
+
+      if (this._ui['dc-date']) this._ui['dc-date'].textContent = state.date || '';
+      if (this._ui['dc-coins']) this._ui['dc-coins'].textContent = this.workshopCoins.toLocaleString();
+      if (this._ui['dc-remaining']) {
+        this._ui['dc-remaining'].textContent = remaining === 0 ? 'All done!' : `${remaining} left`;
+      }
+      if (this._ui['dc-earned']) {
+        this._ui['dc-earned'].textContent = `${state.earnedCoins || 0} / ${totalReward} coins`;
+      }
+
+      const listEl = this._ui['dc-list'];
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      for (const def of defs) {
+        const entry = state.challenges[def.id] || { progress: 0, completed: false, rewarded: false };
+        const pct = clamp((entry.progress / def.target) * 100, 0, 100);
+        const card = document.createElement('div');
+        card.className = `dc-item${entry.completed ? ' done' : ''}`;
+        card.dataset.challengeId = def.id;
+
+        const head = document.createElement('div');
+        head.className = 'dc-item-head';
+        const title = document.createElement('strong');
+        title.className = 'dc-item-title';
+        title.textContent = def.title;
+        const reward = document.createElement('span');
+        reward.className = 'dc-reward-pill';
+        reward.textContent = entry.rewarded ? `✓ +${def.reward}` : `+${def.reward} COINS`;
+        head.appendChild(title);
+        head.appendChild(reward);
+
+        const desc = document.createElement('p');
+        desc.className = 'dc-item-desc';
+        desc.textContent = def.desc;
+
+        const progRow = document.createElement('div');
+        progRow.className = 'dc-progress-row';
+        const progText = document.createElement('span');
+        progText.textContent = `${Math.min(def.target, entry.progress)} / ${def.target}`;
+        const status = document.createElement('span');
+        status.className = 'dc-status';
+        status.textContent = entry.completed ? 'COMPLETED' : 'IN PROGRESS';
+        progRow.appendChild(progText);
+        progRow.appendChild(status);
+
+        const track = document.createElement('div');
+        track.className = 'dc-track';
+        const fill = document.createElement('div');
+        fill.className = 'dc-fill';
+        fill.style.width = `${pct}%`;
+        track.appendChild(fill);
+
+        card.appendChild(head);
+        card.appendChild(desc);
+        card.appendChild(progRow);
+        card.appendChild(track);
+        listEl.appendChild(card);
+      }
     }
 
     /* ----- Cosmetic-Only Kite Workshop Controller ----- */
@@ -1772,8 +1923,13 @@
       this._ui['go-tokens'].textContent = String(this.tokensCollected);
       this._ui['go-combo'].textContent = `x${this.maxCombo}`;
       const earnedCoins = this._awardWorkshopCoinsForRun();
-      this._ui['go-time'].textContent = earnedCoins > 0
-        ? `${formatTime(this.timeFlown)} · +${earnedCoins} coins`
+      const dailyRes = this._recordDailyChallengesForRun();
+      const dailyCoins = dailyRes && dailyRes.coinsAwarded ? dailyRes.coinsAwarded : 0;
+      const coinParts = [];
+      if (earnedCoins > 0) coinParts.push(`+${earnedCoins} coins`);
+      if (dailyCoins > 0) coinParts.push(`+${dailyCoins} daily`);
+      this._ui['go-time'].textContent = coinParts.length
+        ? `${formatTime(this.timeFlown)} · ${coinParts.join(' · ')}`
         : formatTime(this.timeFlown);
       this._ui['btn-restart'].textContent = 'PLAY AGAIN';
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'BACK TO MENU';
@@ -1789,6 +1945,8 @@
       Sky.audio.playGameOver();
 
       const earnedCoins = this._awardWorkshopCoinsForRun();
+      const dailyRes = this._recordDailyChallengesForRun();
+      const dailyCoins = dailyRes && dailyRes.coinsAwarded ? dailyRes.coinsAwarded : 0;
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
       }
@@ -1816,8 +1974,11 @@
       this._ui['go-stage'].textContent = this.endless ? 'ENDLESS' : `${this.stageIdx + 1} / 5`;
       this._ui['go-tokens'].textContent = String(this.tokensCollected);
       this._ui['go-combo'].textContent = `x${this.maxCombo}`;
-      this._ui['go-time'].textContent = earnedCoins > 0
-        ? `${formatTime(this.timeFlown)} · +${earnedCoins} coins`
+      const goCoinParts = [];
+      if (earnedCoins > 0) goCoinParts.push(`+${earnedCoins} coins`);
+      if (dailyCoins > 0) goCoinParts.push(`+${dailyCoins} daily`);
+      this._ui['go-time'].textContent = goCoinParts.length
+        ? `${formatTime(this.timeFlown)} · ${goCoinParts.join(' · ')}`
         : formatTime(this.timeFlown);
       this._renderMissionsList(this._ui['go-missions-list'], this._ui['go-mission-count']);
       this._ui['screen-gameover'].classList.remove('hidden');
@@ -1840,7 +2001,8 @@
 
       const kind = styleClass === 'toast-good' ? 'notice-good'
         : styleClass === 'toast-wind' ? 'notice-wind'
-          : styleClass === 'notice-stage' ? 'notice-stage' : '';
+          : styleClass === 'notice-stage' ? 'notice-stage'
+            : styleClass === 'notice-reward' ? 'notice-reward' : '';
       el.className = `hud-notice${kind ? ` ${kind}` : ''}`;
       this._ui['hud-notice-kicker'].textContent = kicker || (kind === 'notice-wind' ? 'WIND' : kind === 'notice-stage' ? 'STAGE' : 'FLIGHT UPDATE');
       this._ui['hud-notice-text'].textContent = text;
@@ -2220,10 +2382,10 @@
         this.kite.invuln = Math.max(this.kite.invuln, 2.0);
         this._pausedByOrientation = false;
         this.mode = 'celebration';
-        this._awardWorkshopCoinsForRun();
-        this._syncOrientationState();
-
         this._clearNotice();
+        this._awardWorkshopCoinsForRun();
+        this._recordDailyChallengesForRun();
+        this._syncOrientationState();
         this._ui['hud'].classList.add('hidden');
         this._ui['tension-vignette'].style.opacity = '0';
 

@@ -17,8 +17,85 @@
     timeTrialBest: 'sankranti_skykeeper_timetrial_best_v1',
     introSeen: 'sankranti_skykeeper_intro_seen_v1',
     workshopCoins: 'sankranti_skykeeper_workshop_coins_v1',
-    unlockedKites: 'sankranti_skykeeper_unlocked_kites_v1'
+    unlockedKites: 'sankranti_skykeeper_unlocked_kites_v1',
+    dailyChallenges: 'sankranti_skykeeper_daily_challenges_v1'
   };
+
+  function getLocalDateKey(dateObj) {
+    const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function resolveDateKey(dateKey) {
+    if (typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) {
+      return dateKey.trim();
+    }
+    return getLocalDateKey();
+  }
+
+  function buildFreshDailyState(dateKey) {
+    const defs = Sky.DAILY_CHALLENGES || [];
+    const challenges = {};
+    for (const def of defs) {
+      challenges[def.id] = {
+        id: def.id,
+        progress: 0,
+        completed: false,
+        rewarded: false
+      };
+    }
+    return {
+      date: dateKey,
+      challenges,
+      completedRunIds: [],
+      earnedCoins: 0
+    };
+  }
+
+  function sanitizeDailyState(parsed, dateKey) {
+    const fresh = buildFreshDailyState(dateKey);
+    if (!parsed || typeof parsed !== 'object' || parsed.date !== dateKey) {
+      return fresh;
+    }
+    const defs = Sky.DAILY_CHALLENGES || [];
+    const srcMap = parsed.challenges && typeof parsed.challenges === 'object' ? parsed.challenges : {};
+    let earned = 0;
+    for (const def of defs) {
+      const entry = srcMap[def.id];
+      if (!entry || typeof entry !== 'object') continue;
+      const rawProg = entry.progress;
+      const cleanProg = (typeof rawProg === 'number' && Number.isFinite(rawProg) && rawProg >= 0)
+        ? Math.min(def.target, Math.floor(rawProg))
+        : 0;
+      const rewarded = entry.rewarded === true;
+      const completed = Boolean(rewarded || cleanProg >= def.target || entry.completed === true);
+      fresh.challenges[def.id] = {
+        id: def.id,
+        progress: completed ? def.target : cleanProg,
+        completed,
+        rewarded
+      };
+      if (rewarded) {
+        earned += Math.max(0, Math.floor(Number(def.reward) || 0));
+      }
+    }
+    if (Array.isArray(parsed.completedRunIds)) {
+      const seen = new Set();
+      for (const id of parsed.completedRunIds) {
+        if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) {
+          seen.add(id.trim());
+        }
+      }
+      fresh.completedRunIds = Array.from(seen).slice(-50);
+    }
+    fresh.earnedCoins = earned;
+    return fresh;
+  }
+
+  Sky.getLocalDateKey = getLocalDateKey;
 
   const DEFAULT_AUDIO = {
     musicEnabled: true,
@@ -246,6 +323,87 @@
       safeSet(KEYS.workshopCoins, newCoins);
       safeSet(KEYS.unlockedKites, JSON.stringify(nextUnlocked));
       return { ok: true, coins: newCoins, unlocked: nextUnlocked, price };
+    },
+
+    getLocalDateKey(dateObj) {
+      return getLocalDateKey(dateObj);
+    },
+
+    getDailyChallenges(dateKey) {
+      const key = resolveDateKey(dateKey);
+      const raw = safeGet(KEYS.dailyChallenges);
+      if (!raw) return buildFreshDailyState(key);
+      try {
+        return sanitizeDailyState(JSON.parse(raw), key);
+      } catch (_) {
+        return buildFreshDailyState(key);
+      }
+    },
+
+    recordDailyChallengeRun(runResult, dateKey) {
+      const key = resolveDateKey(dateKey);
+      const state = this.getDailyChallenges(key);
+      const currentCoins = this.getWorkshopCoins();
+      if (
+        !runResult ||
+        typeof runResult !== 'object' ||
+        runResult.completed !== true ||
+        runResult.isRace === true ||
+        typeof runResult.runId !== 'string' ||
+        !runResult.runId.trim()
+      ) {
+        return { state, newlyCompleted: [], coinsAwarded: 0, coins: currentCoins, ignored: true };
+      }
+
+      const runId = runResult.runId.trim();
+      if (state.completedRunIds.includes(runId)) {
+        return { state, newlyCompleted: [], coinsAwarded: 0, coins: currentCoins, duplicate: true };
+      }
+
+      const isTimeTrial = runResult.mode === 'time_trial';
+      const tokens = Math.max(0, Math.floor(Number(runResult.tokensCollected) || 0));
+      const score = Math.max(0, Math.floor(Number(runResult.score) || 0));
+      const defs = Sky.DAILY_CHALLENGES || [];
+      const newlyCompleted = [];
+      let coinsAwarded = 0;
+
+      for (const def of defs) {
+        const entry = state.challenges[def.id] || {
+          id: def.id,
+          progress: 0,
+          completed: false,
+          rewarded: false
+        };
+        if (def.id === 'kite_collector') {
+          entry.progress = Math.max(entry.progress, Math.min(def.target, tokens));
+        } else if (def.id === 'time_trial_ace' && isTimeTrial) {
+          entry.progress = Math.max(entry.progress, Math.min(def.target, score));
+        } else if (def.id === 'festival_flyer') {
+          entry.progress = Math.min(def.target, entry.progress + 1);
+        }
+        if (entry.progress >= def.target) {
+          entry.completed = true;
+          entry.progress = def.target;
+          if (!entry.rewarded) {
+            entry.rewarded = true;
+            const gain = Math.max(0, Math.floor(Number(def.reward) || 0));
+            coinsAwarded += gain;
+            newlyCompleted.push(def);
+          }
+        }
+        state.challenges[def.id] = entry;
+      }
+
+      state.completedRunIds = state.completedRunIds.concat([runId]).slice(-50);
+      state.earnedCoins = defs.reduce(
+        (sum, d) => sum + (state.challenges[d.id] && state.challenges[d.id].rewarded ? Math.max(0, Math.floor(Number(d.reward) || 0)) : 0),
+        0
+      );
+
+      // Persist rewarded flags BEFORE crediting coins so a reload can never pay twice.
+      const saved = safeSet(KEYS.dailyChallenges, JSON.stringify(state));
+      const nextCoins = (coinsAwarded > 0 && saved) ? this.addWorkshopCoins(coinsAwarded) : currentCoins;
+      return { state, newlyCompleted, coinsAwarded: saved ? coinsAwarded : 0, coins: nextCoins, saved };
     }
   };
 })(window);

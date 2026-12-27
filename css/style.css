@@ -1911,6 +1911,259 @@ kbd {
   gap: 10px;
 }
 
+/* ==========================================================================
+   Online Kite Race V1 UI (Matching Ivory / Indigo / Antique-Brass Theme)
+   ========================================================================== */
+.beta-badge {
+  display: inline-block;
+  margin: 2px 0 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(15, 163, 177, 0.16);
+  border: 1.5px solid rgba(15, 163, 177, 0.55);
+  color: #0b6570;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.seat-livery {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.race-opp-bar-wrap {
+  width: 48px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.race-opp-bar {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9914, #ffd166);
+  transition: width 0.15s linear;
+}
+
+.race-card {
+  max-width: 410px;
+}
+
+.race-note {
+  font-size: 0.78rem;
+  margin-bottom: 12px;
+}
+
+.race-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  margin-bottom: 12px;
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  color: var(--ink-soft);
+}
+
+.race-field input,
+.race-code-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid rgba(217, 151, 38, 0.55);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 800;
+  outline: none;
+}
+
+.race-field input:focus,
+.race-code-input:focus {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(15, 163, 177, 0.2);
+}
+
+.race-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 10px;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+}
+
+.race-divider::before,
+.race-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(26, 33, 66, 0.16);
+}
+
+.race-join-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.race-code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.race-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(26, 33, 66, 0.9);
+  border: 2px solid #e0a534;
+}
+
+.race-lobby-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: 0.24em;
+  color: #ffd166;
+}
+
+.race-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.race-seat {
+  padding: 9px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(26, 33, 66, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.race-seat.ready {
+  border-color: var(--emerald);
+  background: rgba(38, 166, 107, 0.14);
+}
+
+.seat-label {
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.seat-status {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--saffron);
+}
+
+.race-seat.ready .seat-status {
+  color: #146c43;
+}
+
+.race-msg {
+  margin: 10px 0 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(224, 62, 82, 0.12);
+  border: 1px solid rgba(224, 62, 82, 0.35);
+  color: var(--kumkum-dark);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.race-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(24, 30, 62, 0.9);
+  border: 1.5px solid #ffd166;
+  color: #fff9e6;
+  font-size: 0.76rem;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+}
+
+.race-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #26d07c;
+  box-shadow: 0 0 8px #26d07c;
+}
+
+.race-dot.away {
+  background: #ffae22;
+  box-shadow: 0 0 8px #ffae22;
+}
+
+.race-dot.off {
+  background: #ff4d66;
+  box-shadow: 0 0 8px #ff4d66;
+}
+
+.race-opp-score {
+  color: #ffd166;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-opp-status {
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 174, 34, 0.25);
+  color: #ffd166;
+}
+
+.race-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: rgba(18, 22, 50, 0.28);
+}
+
+.race-countdown-text {
+  font-family: var(--font-display);
+  font-size: clamp(4.2rem, 16vw, 7.5rem);
+  font-weight: 900;
+  color: #ffe89e;
+  text-shadow: 0 6px 0 #b92639, 0 14px 32px rgba(18, 12, 34, 0.65);
+  animation: popBounce 0.45s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
 /* Noscript */
 .noscript-msg {
   position: fixed;

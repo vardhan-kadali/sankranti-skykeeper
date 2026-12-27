@@ -318,6 +318,11 @@
         this._drawLooseString(ctx, kite.looseString);
       }
 
+      // 17b. Optional Online Kite Race opponent indicator (null in solo mode!)
+      if (state.opponent) {
+        this._drawOpponentKite(ctx, state.opponent, bounds, time);
+      }
+
       // 18. Heroic 2.5D Player Kite motion trail + body
       const livery = Sky.KITE_LIVERIES[liveryId] || Sky.KITE_LIVERIES.surya;
       if (!reducedEffects && kiteTrail && kiteTrail.length > 1 && !kite.snapped) {
@@ -2572,6 +2577,72 @@
       ctx.beginPath();
       ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
+    }
+
+    _drawOpponentKite(ctx, opp, bounds, time) {
+      const bw = Math.max(1, bounds.right - bounds.left);
+      const bh = Math.max(1, bounds.bottom - bounds.top);
+      const ox = bounds.left + clamp(opp.nx, 0, 1) * bw;
+      const oy = bounds.top + clamp(opp.ny, 0, 1) * bh;
+      const liv = Sky.KITE_LIVERIES[opp.livery] || Sky.KITE_LIVERIES.mayur;
+      const s = 21;
+
+      ctx.save();
+      ctx.globalAlpha = opp.snapped ? 0.32 : 0.62;
+      ctx.translate(ox, oy);
+
+      // Subtle dashed ghost halo so player NEVER confuses opponent with hazards or self!
+      ctx.strokeStyle = 'rgba(255, 250, 232, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s + 9 + Math.sin(time * 4) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.save();
+      ctx.rotate(clamp(opp.tilt || 0, -0.55, 0.55));
+      ctx.fillStyle = liv.topLeft;
+      ctx.beginPath();
+      ctx.moveTo(0, -s); ctx.lineTo(-s, 0); ctx.lineTo(0, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = liv.topRight;
+      ctx.beginPath();
+      ctx.moveTo(0, -s); ctx.lineTo(s, 0); ctx.lineTo(0, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = liv.bottomLeft;
+      ctx.beginPath();
+      ctx.moveTo(0, s); ctx.lineTo(-s, 0); ctx.lineTo(0, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = liv.bottomRight;
+      ctx.beginPath();
+      ctx.moveTo(0, s); ctx.lineTo(s, 0); ctx.lineTo(0, 0); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fff9e6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -s); ctx.lineTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Compact pill tag above opponent kite (safe plain fillText!)
+      ctx.globalAlpha = 0.88;
+      const tag = `${String(opp.name || 'RIVAL').slice(0, 10)} · ${Math.round(opp.score || 0)}`;
+      ctx.font = '800 10.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = Math.min(130, Math.max(58, tag.length * 6.4 + 14));
+      ctx.fillStyle = 'rgba(22, 28, 58, 0.84)';
+      drawRoundRect(ctx, -tw * 0.5, -s - 24, tw, 17, 9);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#fff7dc';
+      ctx.fillText(tag, 0, -s - 15.5);
 
       ctx.restore();
     }

@@ -271,6 +271,10 @@
           <button id="btn-race-open" class="btn btn-secondary" type="button">
             KITE RACE (1v1)
           </button>
+          <button id="btn-championship" class="btn btn-championship" type="button">
+            <span>FESTIVAL CHAMPIONSHIP</span>
+            <span id="start-champ-badge" class="nav-count-badge">0/4</span>
+          </button>
           <button id="btn-workshop" class="btn btn-workshop" type="button">
             KITE WORKSHOP
           </button>
@@ -808,6 +812,93 @@
         <div class="ws-footer">
           <span class="ws-note">Resets at local midnight · Client-side tracking only</span>
           <button id="btn-challenges-back" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- FESTIVAL CHAMPIONSHIP V1 (4-Round Tournament & Trophy Collection) -->
+    <section id="screen-championship" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="championship-title">
+      <div class="modal-card champ-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="ws-header">
+          <div>
+            <div id="champ-kicker" class="modal-kicker">TOURNAMENT · 4 ROUNDS</div>
+            <h2 id="championship-title" class="modal-title ws-title">Festival Championship</h2>
+          </div>
+          <div class="ws-wallet" aria-label="Workshop Coins">
+            <span class="ws-coin-dot" aria-hidden="true"></span>
+            <strong id="champ-coins">0</strong>
+            <span class="ws-coin-label">COINS</span>
+          </div>
+        </div>
+
+        <div id="champ-hub-view">
+          <div class="champ-meta-bar">
+            <div class="dc-summary-item">
+              <span>BEST SCORE</span>
+              <strong id="champ-best-score">0 / 1000</strong>
+            </div>
+            <div class="champ-trophies" aria-label="Trophy collection">
+              <span id="trophy-bronze" class="trophy-chip">Bronze</span>
+              <span id="trophy-silver" class="trophy-chip">Silver</span>
+              <span id="trophy-gold" class="trophy-chip">Gold</span>
+            </div>
+          </div>
+
+          <div id="champ-rounds-list" class="champ-rounds" aria-label="Tournament rounds"></div>
+
+          <div id="champ-progress-line" class="champ-progress-line">Round 1 of 4 · Earn Bronze (0+), Silver (550+), or Gold (800+)</div>
+
+          <div class="champ-actions">
+            <button id="btn-champ-play" class="btn btn-primary" type="button">START ROUND 1</button>
+            <button id="btn-champ-reset" class="btn btn-ghost btn-sm hidden" type="button">NEW TOURNAMENT</button>
+            <button id="btn-champ-back" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
+          </div>
+        </div>
+
+        <div id="champ-final-view" class="hidden">
+          <div class="champ-final-hero">
+            <div id="champ-medal-badge" class="champ-medal-emblem medal-bronze" aria-hidden="true">
+              <svg viewBox="0 0 64 64" class="medal-svg">
+                <path d="M22 6h20l-4 18h-12z" fill="#e03e52" stroke="#2b1824" stroke-width="2.5"/>
+                <circle cx="32" cy="40" r="18" fill="currentColor" stroke="#2b1824" stroke-width="3"/>
+                <circle cx="32" cy="40" r="13" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2"/>
+                <path d="M32 30l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="#fffaf0"/>
+              </svg>
+            </div>
+            <div>
+              <div id="champ-final-ribbon" class="new-best-ribbon hidden">NEW PERSONAL RECORD!</div>
+              <div class="modal-kicker">FINAL CHAMPIONSHIP RESULT</div>
+              <h3 id="champ-final-medal-title" class="champ-medal-title">Bronze Medal</h3>
+              <p id="champ-final-score-line" class="champ-final-score">0 / 1000 Championship Points</p>
+            </div>
+          </div>
+
+          <div class="champ-final-stats">
+            <div class="stat-box stat-highlight">
+              <span class="stat-label">BEST ROUND</span>
+              <strong id="champ-best-round" class="stat-value">—</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">MEDAL BONUS</span>
+              <strong id="champ-bonus-coins" class="stat-value">+0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">ROUND TOKENS</span>
+              <strong id="champ-token-coins" class="stat-value">+0</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">PERSONAL BEST</span>
+              <strong id="champ-final-best" class="stat-value">0</strong>
+            </div>
+          </div>
+
+          <div id="champ-final-rounds" class="champ-final-rounds"></div>
+
+          <div class="champ-actions">
+            <button id="btn-champ-replay" class="btn btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-champ-final-menu" class="btn btn-secondary btn-sm" type="button">BACK TO MENU</button>
+          </div>
         </div>
       </div>
     </section>

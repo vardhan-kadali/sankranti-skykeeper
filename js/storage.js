@@ -20,8 +20,121 @@
     unlockedKites: 'sankranti_skykeeper_unlocked_kites_v1',
     dailyChallenges: 'sankranti_skykeeper_daily_challenges_v1',
     survivalBestTime: 'sankranti_skykeeper_survival_best_time_v1',
-    survivalBestScore: 'sankranti_skykeeper_survival_best_score_v1'
+    survivalBestScore: 'sankranti_skykeeper_survival_best_score_v1',
+    championship: 'sankranti_skykeeper_championship_v1'
   };
+
+  function makeTournamentId() {
+    return `champ_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function medalRank(id) {
+    return id === 'gold' ? 3 : id === 'silver' ? 2 : id === 'bronze' ? 1 : 0;
+  }
+
+  function buildFreshChampionship(keep) {
+    const prev = keep && typeof keep === 'object' ? keep : {};
+    const earned = prev.medalsEarned && typeof prev.medalsEarned === 'object' ? prev.medalsEarned : {};
+    const bestMedal = ['bronze', 'silver', 'gold'].includes(prev.bestMedal) ? prev.bestMedal : 'none';
+    return {
+      tournamentId: makeTournamentId(),
+      results: {},
+      nextRoundIdx: 0,
+      totalScore: 0,
+      medal: 'none',
+      bonusClaimed: false,
+      bonusAwarded: 0,
+      claimedTournamentIds: Array.isArray(prev.claimedTournamentIds) ? prev.claimedTournamentIds.slice(-30) : [],
+      rewardedRunIds: Array.isArray(prev.rewardedRunIds) ? prev.rewardedRunIds.slice(-80) : [],
+      bestScore: typeof prev.bestScore === 'number' && Number.isFinite(prev.bestScore) && prev.bestScore >= 0
+        ? Math.min(1000, Math.floor(prev.bestScore))
+        : 0,
+      bestMedal,
+      medalsEarned: {
+        bronze: earned.bronze === true || medalRank(bestMedal) >= 1,
+        silver: earned.silver === true || medalRank(bestMedal) >= 2,
+        gold: earned.gold === true || medalRank(bestMedal) >= 3
+      }
+    };
+  }
+
+  function sanitizeChampionship(parsed) {
+    if (!parsed || typeof parsed !== 'object') return buildFreshChampionship(null);
+    const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+    const results = {};
+    const srcRes = parsed.results && typeof parsed.results === 'object' ? parsed.results : {};
+    let total = 0;
+    let nextIdx = 0;
+    for (let i = 0; i < rounds.length; i++) {
+      const def = rounds[i];
+      const r = srcRes[def.id];
+      if (!r || typeof r !== 'object' || r.abandoned === true) break;
+      const clean = {
+        roundId: def.id,
+        runId: typeof r.runId === 'string' ? r.runId.trim() : '',
+        score: Math.max(0, Math.floor(Number(r.score) || 0)),
+        tokens: Math.max(0, Math.floor(Number(r.tokens) || 0)),
+        maxCombo: Math.max(1, Math.min(5, Math.floor(Number(r.maxCombo) || 1))),
+        duration: Math.max(0, Math.round((Number(r.duration) || 0) * 10) / 10),
+        livesRemaining: Math.max(0, Math.min(4, Math.floor(Number(r.livesRemaining) || 0))),
+        completedTarget: r.completedTarget === true,
+        abandoned: false,
+        maxPoints: def.weight
+      };
+      clean.champPoints = Sky.scoreChampionshipRound
+        ? Sky.scoreChampionshipRound(def.id, clean)
+        : Math.max(0, Math.min(def.weight, Math.floor(Number(r.champPoints) || 0)));
+      results[def.id] = clean;
+      total += clean.champPoints;
+      nextIdx = i + 1;
+    }
+
+    const claimedIds = [];
+    if (Array.isArray(parsed.claimedTournamentIds)) {
+      const seen = new Set();
+      for (const id of parsed.claimedTournamentIds) {
+        if (typeof id === 'string' && id.trim() && !seen.has(id.trim())) seen.add(id.trim());
+      }
+      claimedIds.push(...Array.from(seen).slice(-30));
+    }
+    const rewardedRuns = [];
+    if (Array.isArray(parsed.rewardedRunIds)) {
+      const seenR = new Set();
+      for (const id of parsed.rewardedRunIds) {
+        if (typeof id === 'string' && id.trim() && !seenR.has(id.trim())) seenR.add(id.trim());
+      }
+      rewardedRuns.push(...Array.from(seenR).slice(-80));
+    }
+
+    const earnedSrc = parsed.medalsEarned && typeof parsed.medalsEarned === 'object' ? parsed.medalsEarned : {};
+    const bestMedal = ['bronze', 'silver', 'gold'].includes(parsed.bestMedal) ? parsed.bestMedal : 'none';
+    const allDone = rounds.length > 0 && nextIdx >= rounds.length;
+    const tourId = typeof parsed.tournamentId === 'string' && parsed.tournamentId.trim()
+      ? parsed.tournamentId.trim()
+      : makeTournamentId();
+    const medalObj = allDone && Sky.getChampionshipMedal ? Sky.getChampionshipMedal(total) : null;
+    const bonusClaimed = Boolean(allDone && (parsed.bonusClaimed === true || claimedIds.includes(tourId)));
+    return {
+      tournamentId: tourId,
+      results,
+      nextRoundIdx: nextIdx,
+      totalScore: Math.min(1000, total),
+      medal: medalObj ? medalObj.id : 'none',
+      bonusClaimed,
+      bonusAwarded: bonusClaimed && medalObj ? medalObj.reward : 0,
+      claimedTournamentIds: claimedIds,
+      rewardedRunIds: rewardedRuns,
+      bestScore: typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) && parsed.bestScore >= 0
+        ? Math.min(1000, Math.floor(parsed.bestScore))
+        : 0,
+      bestMedal,
+      medalsEarned: {
+        bronze: earnedSrc.bronze === true || medalRank(bestMedal) >= 1,
+        silver: earnedSrc.silver === true || medalRank(bestMedal) >= 2,
+        gold: earnedSrc.gold === true || medalRank(bestMedal) >= 3
+      }
+    };
+  }
 
   function getLocalDateKey(dateObj) {
     const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
@@ -431,6 +544,85 @@
       const saved = safeSet(KEYS.dailyChallenges, JSON.stringify(state));
       const nextCoins = (coinsAwarded > 0 && saved) ? this.addWorkshopCoins(coinsAwarded) : currentCoins;
       return { state, newlyCompleted, coinsAwarded: saved ? coinsAwarded : 0, coins: nextCoins, saved };
+    },
+
+    getChampionship() {
+      const raw = safeGet(KEYS.championship);
+      if (!raw) return buildFreshChampionship(null);
+      try {
+        return sanitizeChampionship(JSON.parse(raw));
+      } catch (_) {
+        return buildFreshChampionship(null);
+      }
+    },
+
+    startNewChampionship() {
+      const prev = this.getChampionship();
+      const fresh = buildFreshChampionship(prev);
+      safeSet(KEYS.championship, JSON.stringify(fresh));
+      return fresh;
+    },
+
+    recordChampionshipRound(roundId, rawStats) {
+      const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+      const state = this.getChampionship();
+      const idx = rounds.findIndex((r) => r.id === roundId);
+      const currentCoins = this.getWorkshopCoins();
+      if (idx < 0 || idx !== state.nextRoundIdx || state.results[roundId]) {
+        return { state, roundResult: null, tokenCoins: 0, medalBonus: 0, isNewBest: false, coins: currentCoins, ignored: true };
+      }
+      const s = rawStats || {};
+      const runId = typeof s.runId === 'string' && s.runId.trim() ? s.runId.trim() : `${state.tournamentId}_${roundId}`;
+      if (state.rewardedRunIds.includes(runId)) {
+        return { state, roundResult: state.results[roundId] || null, tokenCoins: 0, medalBonus: 0, isNewBest: false, coins: currentCoins, duplicate: true };
+      }
+
+      const def = rounds[idx];
+      const roundResult = {
+        roundId: def.id,
+        runId,
+        score: Math.max(0, Math.floor(Number(s.score) || 0)),
+        tokens: Math.max(0, Math.floor(Number(s.tokens) || 0)),
+        maxCombo: Math.max(1, Math.min(5, Math.floor(Number(s.maxCombo) || 1))),
+        duration: Math.max(0, Math.round((Number(s.duration) || 0) * 10) / 10),
+        livesRemaining: Math.max(0, Math.min(4, Math.floor(Number(s.livesRemaining) || 0))),
+        completedTarget: s.completedTarget === true,
+        abandoned: false,
+        maxPoints: def.weight,
+        champPoints: Sky.scoreChampionshipRound ? Sky.scoreChampionshipRound(def.id, s) : 0
+      };
+      state.results[def.id] = roundResult;
+      state.nextRoundIdx = idx + 1;
+      state.totalScore = rounds.reduce((sum, r) => sum + (state.results[r.id] ? state.results[r.id].champPoints : 0), 0);
+      state.rewardedRunIds = state.rewardedRunIds.concat([runId]).slice(-80);
+
+      let tokenCoins = roundResult.tokens;
+      let medalBonus = 0;
+      let isNewBest = false;
+      if (state.nextRoundIdx >= rounds.length && Sky.getChampionshipMedal) {
+        const medal = Sky.getChampionshipMedal(state.totalScore);
+        state.medal = medal.id;
+        if (state.totalScore > state.bestScore) {
+          state.bestScore = state.totalScore;
+          isNewBest = true;
+        }
+        if (medalRank(medal.id) > medalRank(state.bestMedal)) {
+          state.bestMedal = medal.id;
+        }
+        state.medalsEarned[medal.id] = true;
+        if (!state.bonusClaimed && !state.claimedTournamentIds.includes(state.tournamentId)) {
+          state.bonusClaimed = true;
+          state.bonusAwarded = medal.reward;
+          state.claimedTournamentIds = state.claimedTournamentIds.concat([state.tournamentId]).slice(-30);
+          medalBonus = medal.reward;
+        }
+      }
+
+      // Persist tournament completion & bonusClaimed BEFORE crediting Workshop Coins.
+      const saved = safeSet(KEYS.championship, JSON.stringify(state));
+      const gain = saved ? (tokenCoins + medalBonus) : 0;
+      const nextCoins = gain > 0 ? this.addWorkshopCoins(gain) : currentCoins;
+      return { state, roundResult, tokenCoins: saved ? tokenCoins : 0, medalBonus: saved ? medalBonus : 0, isNewBest, coins: nextCoins, saved };
     }
   };
 })(window);

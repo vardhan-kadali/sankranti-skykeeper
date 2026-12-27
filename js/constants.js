@@ -584,4 +584,97 @@
       rivalSpeedBonus: Math.min(98, idx * 14)
     });
   };
+
+  /* Festival Championship V1 (4 sequential rounds, 1000 pts total, calibrated medals) */
+  Sky.CHAMPIONSHIP_ROUNDS = [
+    {
+      id: 'token_rush',
+      num: 1,
+      title: 'Token Rush',
+      hudLabel: 'R1/4 RUSH',
+      desc: 'Collect as many festival tokens as possible in 60s.',
+      duration: 60,
+      weight: 200,
+      weightPct: 20,
+      kind: 'time_trial',
+      stageIdx: 1
+    },
+    {
+      id: 'combo_master',
+      num: 2,
+      title: 'Combo Master',
+      hudLabel: 'R2/4 COMBO',
+      desc: 'Chain consecutive pickups to maximize your combo in 60s.',
+      duration: 60,
+      weight: 200,
+      weightPct: 20,
+      kind: 'time_trial',
+      stageIdx: 2
+    },
+    {
+      id: 'survival_trial',
+      num: 3,
+      title: 'Survival Trial',
+      hudLabel: 'R3/4 SURVIVE',
+      desc: 'Survive escalating winds and hazards for 90s.',
+      duration: 90,
+      weight: 250,
+      weightPct: 25,
+      kind: 'survival',
+      stageIdx: 0
+    },
+    {
+      id: 'grand_finale',
+      num: 4,
+      title: 'Grand Finale',
+      hudLabel: 'R4/4 FINALE',
+      desc: '90s finale combining tokens, score, and combos.',
+      duration: 90,
+      weight: 350,
+      weightPct: 35,
+      kind: 'time_trial',
+      stageIdx: 3
+    }
+  ];
+
+  Sky.CHAMPIONSHIP_MEDALS = {
+    bronze: { id: 'bronze', label: 'Bronze Medal', minScore: 0, reward: 20, rank: 1 },
+    silver: { id: 'silver', label: 'Silver Medal', minScore: 550, reward: 35, rank: 2 },
+    gold: { id: 'gold', label: 'Gold Medal', minScore: 800, reward: 50, rank: 3 }
+  };
+
+  Sky.scoreChampionshipRound = function (roundId, stats) {
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const s = stats || {};
+    const score = Math.max(0, Number(s.score) || 0);
+    const tokens = Math.max(0, Number(s.tokens) || 0);
+    const maxCombo = Math.max(1, Number(s.maxCombo) || 1);
+    const duration = Math.max(0, Number(s.duration) || 0);
+    const livesRemaining = Math.max(0, Number(s.livesRemaining) || 0);
+
+    if (roundId === 'token_rush') {
+      const r = clamp01(clamp01(tokens / 26) * 0.7 + clamp01(score / 1000) * 0.3);
+      return Math.round(r * 200);
+    }
+    if (roundId === 'combo_master') {
+      const r = clamp01(clamp01(maxCombo / 5) * 0.6 + clamp01(score / 1000) * 0.4);
+      return Math.round(r * 200);
+    }
+    if (roundId === 'survival_trial') {
+      const r = clamp01(clamp01(duration / 90) * 0.55 + clamp01(livesRemaining / 3) * 0.25 + clamp01(score / 750) * 0.2);
+      return Math.round(r * 250);
+    }
+    if (roundId === 'grand_finale') {
+      const r = clamp01(clamp01(tokens / 34) * 0.35 + clamp01(score / 1500) * 0.45 + clamp01(maxCombo / 5) * 0.2);
+      return Math.round(r * 350);
+    }
+    return 0;
+  };
+
+  Sky.getChampionshipMedal = function (totalScore) {
+    const sc = Math.max(0, Number(totalScore) || 0);
+    if (sc >= Sky.CHAMPIONSHIP_MEDALS.gold.minScore) return Sky.CHAMPIONSHIP_MEDALS.gold;
+    if (sc >= Sky.CHAMPIONSHIP_MEDALS.silver.minScore) return Sky.CHAMPIONSHIP_MEDALS.silver;
+    return Sky.CHAMPIONSHIP_MEDALS.bronze;
+  };
 })(window);

@@ -1161,6 +1161,38 @@ kbd {
   box-shadow: 0 1px 0 #0d4b3a;
 }
 
+.btn-championship {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #5d2b70 0%, #3a194d 100%);
+  color: #ffe8a3;
+  border-color: rgba(255, 214, 102, 0.72);
+  box-shadow: 0 2px 0 #230e30, 0 5px 12px rgba(58, 25, 77, 0.28);
+}
+
+.btn-championship:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1.5px);
+}
+
+.btn-championship:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #230e30;
+}
+
+.btn-championship .nav-count-badge {
+  background: rgba(255, 224, 140, 0.2);
+  color: #ffeeb3;
+}
+
+.btn-championship .nav-count-badge.done {
+  background: rgba(255, 209, 102, 0.34);
+  color: #fff8db;
+}
+
 .btn-challenges:hover {
   filter: brightness(1.03);
   transform: translateY(-1px);
@@ -1688,14 +1720,21 @@ body.is-phone-landscape .btn-row.start-actions #btn-survival { order: 3; }
 body.is-phone-landscape .btn-row.start-actions #btn-race-open { order: 4; }
 body.is-phone-landscape .btn-row.start-actions #btn-workshop { order: 5; }
 body.is-phone-landscape .btn-row.start-actions #btn-howto { order: 6; }
-body.is-phone-landscape .btn-row.start-actions .btn-challenges {
+body.is-phone-landscape .btn-row.start-actions #btn-championship {
   order: 7;
   grid-column: span 2;
-  min-height: 34px;
-  padding: 4px 10px;
-  font-size: 0.64rem;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 0.62rem;
 }
 body.is-phone-landscape .btn-row.start-actions #btn-settings { order: 8; }
+body.is-phone-landscape .btn-row.start-actions .btn-challenges {
+  order: 9;
+  grid-column: 1 / -1;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.62rem;
+}
 
 body.is-phone-landscape .logo-kite {
   width: 34px;
@@ -1704,6 +1743,309 @@ body.is-phone-landscape .logo-kite {
 
 body.is-phone-landscape .start-card .tagline {
   display: none;
+}
+
+/* ==========================================================================
+   Festival Championship V1 (4-Round Tournament & Trophy Shelf)
+   ========================================================================== */
+#screen-championship {
+  z-index: 36;
+}
+
+.modal-card.champ-card {
+  max-width: 680px;
+  padding: 16px 18px 14px;
+  text-align: left;
+}
+
+.champ-meta-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.champ-trophies {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.trophy-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(26, 33, 66, 0.08);
+  border: 1.5px solid rgba(26, 33, 66, 0.16);
+  color: rgba(26, 33, 66, 0.45);
+}
+
+.trophy-chip.earned.bronze {
+  background: linear-gradient(180deg, #f8d8be, #d48c57);
+  border-color: #8c4f21;
+  color: #3d1d08;
+}
+
+.trophy-chip.earned.silver {
+  background: linear-gradient(180deg, #f5f7fb, #c7cfdc);
+  border-color: #5e687a;
+  color: #1f2735;
+}
+
+.trophy-chip.earned.gold {
+  background: linear-gradient(180deg, #fff3a8, #f2b418);
+  border-color: #8a5600;
+  color: #3d2200;
+  box-shadow: 0 0 10px rgba(242, 180, 24, 0.45);
+}
+
+.champ-rounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.champ-round-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff, #f8efd9);
+  border: 1.5px solid rgba(26, 33, 66, 0.14);
+}
+
+.champ-round-card.current {
+  border-color: #5d2b70;
+  box-shadow: 0 0 0 2px rgba(93, 43, 112, 0.18);
+}
+
+.champ-round-card.done {
+  border-color: rgba(38, 166, 107, 0.62);
+  background: linear-gradient(180deg, #f3fff8, #def7ea);
+}
+
+.champ-round-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.champ-round-title {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.champ-round-meta {
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #5d2b70;
+}
+
+.champ-round-card.done .champ-round-meta {
+  color: #146c43;
+}
+
+.champ-round-desc {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.28;
+  color: var(--ink-soft);
+}
+
+.champ-round-stat {
+  margin-top: 2px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.champ-progress-line {
+  margin: 9px 0 10px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.champ-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.champ-actions .btn-primary {
+  flex: 1 1 200px;
+}
+
+.champ-final-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(26, 33, 66, 0.12);
+}
+
+.champ-medal-emblem {
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.champ-medal-emblem.medal-bronze { color: #d48c57; }
+.champ-medal-emblem.medal-silver { color: #c0c8d6; }
+.champ-medal-emblem.medal-gold { color: #f5b82e; }
+
+.medal-svg {
+  width: 60px;
+  height: 60px;
+}
+
+.champ-medal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.champ-final-score {
+  margin: 1px 0 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #5d2b70;
+}
+
+.champ-final-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.champ-final-rounds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.champ-mini-round {
+  padding: 6px 7px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(26, 33, 66, 0.12);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.champ-mini-round strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  color: var(--ink);
+}
+
+body.is-championship .stage-pill {
+  border-color: #5d2b70;
+  background: linear-gradient(180deg, #faf2ff, #ead3f5);
+  color: #3a194d;
+}
+
+body.is-championship .stage-sub {
+  color: #5d2b70;
+}
+
+@media (max-width: 600px) {
+  .champ-meta-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .champ-rounds {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .champ-final-stats,
+  .champ-final-rounds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+body.is-phone-landscape .modal-card.champ-card {
+  max-width: min(740px, 100%);
+  padding: 9px 12px 10px;
+}
+
+body.is-phone-landscape .champ-meta-bar {
+  margin-bottom: 6px;
+}
+
+body.is-phone-landscape .champ-rounds {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+body.is-phone-landscape .champ-round-card {
+  padding: 6px 7px;
+}
+
+body.is-phone-landscape .champ-round-title {
+  font-size: 0.68rem;
+}
+
+body.is-phone-landscape .champ-round-desc {
+  font-size: 0.58rem;
+  line-height: 1.2;
+}
+
+body.is-phone-landscape .champ-round-stat {
+  font-size: 0.58rem;
+}
+
+body.is-phone-landscape .champ-progress-line {
+  margin: 5px 0 6px;
+  font-size: 0.6rem;
+}
+
+body.is-phone-landscape .champ-final-hero {
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  gap: 10px;
+}
+
+body.is-phone-landscape .champ-medal-emblem,
+body.is-phone-landscape .medal-svg {
+  width: 44px;
+  height: 44px;
+}
+
+body.is-phone-landscape .champ-medal-title {
+  font-size: 1.05rem;
+}
+
+body.is-phone-landscape .champ-final-stats,
+body.is-phone-landscape .champ-final-rounds {
+  margin-bottom: 6px;
+  gap: 4px;
 }
 
 .btn-accent {
@@ -3723,9 +4065,9 @@ body.is-phone-landscape .btn-row.start-actions {
 }
 
 body.is-phone-landscape .btn-row.start-actions .btn {
-  min-height: 36px;
-  padding: 6px 6px;
-  font-size: 0.66rem;
+  min-height: 32px;
+  padding: 5px 6px;
+  font-size: 0.64rem;
 }
 
 body.is-phone-landscape .controls-strip,

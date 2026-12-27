@@ -47,6 +47,7 @@
       this.timeTrialBest = Sky.Storage.getTimeTrialBest ? Sky.Storage.getTimeTrialBest() : 0;
       this.survivalBestTime = Sky.Storage.getSurvivalBestTime ? Sky.Storage.getSurvivalBestTime() : 0;
       this.survivalBestScore = Sky.Storage.getSurvivalBestScore ? Sky.Storage.getSurvivalBestScore() : 0;
+      this.championship = Sky.Storage.getChampionship ? Sky.Storage.getChampionship() : null;
       this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : 0;
       this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : ['surya'];
       this.runStartBest = this.highScore;
@@ -76,6 +77,10 @@
       this.survivalLevel = 1;
       this.survivalPeakLevel = 1;
       this._survivalFinished = false;
+      this.championshipMode = false;
+      this.champRoundDef = null;
+      this._champRoundFinished = false;
+      this._champLastNewBest = false;
       this.lastSoloMode = 'normal';
       this.intro = null;
       this.time = 0;
@@ -217,7 +222,13 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-championship', 'start-champ-badge', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-championship', 'champ-kicker', 'champ-coins', 'champ-hub-view', 'champ-final-view',
+        'champ-best-score', 'trophy-bronze', 'trophy-silver', 'trophy-gold', 'champ-rounds-list',
+        'champ-progress-line', 'btn-champ-play', 'btn-champ-reset', 'btn-champ-back',
+        'champ-medal-badge', 'champ-final-ribbon', 'champ-final-medal-title', 'champ-final-score-line',
+        'champ-best-round', 'champ-bonus-coins', 'champ-token-coins', 'champ-final-best',
+        'champ-final-rounds', 'btn-champ-replay', 'btn-champ-final-menu',
         'screen-workshop', 'ws-coins', 'ws-preview-canvas', 'ws-kite-name', 'ws-kite-desc', 'ws-kite-status',
         'btn-ws-action', 'ws-feedback', 'ws-collection', 'btn-workshop-back',
         'screen-challenges', 'dc-date', 'dc-coins', 'dc-remaining', 'dc-earned', 'dc-list', 'btn-challenges-back',
@@ -476,7 +487,9 @@
         }
 
         if (k === 'Escape') {
-          if (this._ui['screen-challenges'] && !this._ui['screen-challenges'].classList.contains('hidden')) {
+          if (this._ui['screen-championship'] && !this._ui['screen-championship'].classList.contains('hidden')) {
+            this.closeChampionship();
+          } else if (this._ui['screen-challenges'] && !this._ui['screen-challenges'].classList.contains('hidden')) {
             this.closeChallenges();
           } else if (this._ui['screen-workshop'] && !this._ui['screen-workshop'].classList.contains('hidden')) {
             this.closeWorkshop();
@@ -508,6 +521,7 @@
         if (k === 'Enter' && this.mode !== 'intro' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
             && (!this._ui['screen-workshop'] || this._ui['screen-workshop'].classList.contains('hidden'))
             && (!this._ui['screen-challenges'] || this._ui['screen-challenges'].classList.contains('hidden'))
+            && (!this._ui['screen-championship'] || this._ui['screen-championship'].classList.contains('hidden'))
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -553,6 +567,33 @@
           Sky.audio.playClick();
           this._requestLandscapeFullscreen();
           this.startSurvival();
+        });
+      }
+      if (this._ui['btn-championship']) {
+        this._ui['btn-championship'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openChampionship();
+        });
+        this._ui['btn-champ-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeChampionship();
+        });
+        this._ui['btn-champ-final-menu'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeChampionship();
+        });
+        this._ui['btn-champ-play'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._requestLandscapeFullscreen();
+          this.startNextChampionshipRound();
+        });
+        this._ui['btn-champ-reset'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.restartChampionship();
+        });
+        this._ui['btn-champ-replay'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.restartChampionship();
         });
       }
       if (this._ui['btn-workshop']) {
@@ -741,7 +782,8 @@
       this._ui['btn-pause-restart'].addEventListener('click', () => {
         Sky.audio.playClick();
         this._requestLandscapeFullscreen();
-        if (this.timeTrialMode) this.startTimeTrial();
+        if (this.championshipMode) this.startNextChampionshipRound();
+        else if (this.timeTrialMode) this.startTimeTrial();
         else if (this.survivalMode) this.startSurvival();
         else this.startGame();
       });
@@ -886,6 +928,21 @@
         const total = defs.length || 3;
         this._ui['start-challenges-badge'].textContent = doneCount >= total ? `${total}/${total} ✓` : `${doneCount}/${total}`;
         this._ui['start-challenges-badge'].classList.toggle('done', doneCount >= total);
+      }
+      if (this._ui['start-champ-badge'] && Sky.Storage.getChampionship) {
+        this.championship = Sky.Storage.getChampionship();
+        const c = this.championship;
+        const totalR = (Sky.CHAMPIONSHIP_ROUNDS || []).length || 4;
+        if (c.nextRoundIdx > 0 && c.nextRoundIdx < totalR) {
+          this._ui['start-champ-badge'].textContent = `${c.nextRoundIdx}/${totalR}`;
+          this._ui['start-champ-badge'].classList.remove('done');
+        } else if (c.bestMedal && c.bestMedal !== 'none') {
+          this._ui['start-champ-badge'].textContent = c.bestMedal.toUpperCase();
+          this._ui['start-champ-badge'].classList.add('done');
+        } else {
+          this._ui['start-champ-badge'].textContent = `0/${totalR}`;
+          this._ui['start-champ-badge'].classList.remove('done');
+        }
       }
     }
 
@@ -1052,6 +1109,9 @@
       this.raceMode = false;
       this.raceRng = null;
       this.raceStunTimer = 0;
+      this.championshipMode = false;
+      this.champRoundDef = null;
+      this._champRoundFinished = false;
       this.timeTrialMode = modeName === 'time_trial';
       this.survivalMode = modeName === 'survival';
       this.survivalTime = 0;
@@ -1065,6 +1125,7 @@
       this._runChallengesRecorded = false;
       this._runDailyCoins = 0;
       this.lastSoloMode = modeName;
+      document.body.classList.toggle('is-championship', false);
       document.body.classList.toggle('is-time-trial', this.timeTrialMode);
       document.body.classList.toggle('is-survival', this.survivalMode);
       if (this._ui['screen-gameover']) {
@@ -1161,9 +1222,11 @@
       if (this.mode !== 'playing') return;
       this.mode = 'paused';
       if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
-      this._ui['pause-stage'].textContent = this.timeTrialMode
-        ? '60s'
-        : this.survivalMode ? `LV ${this.survivalLevel}` : (this.endless ? '∞' : String(this.stageIdx + 1));
+      this._ui['pause-stage'].textContent = this.championshipMode && this.champRoundDef
+        ? `R${this.champRoundDef.num}/4`
+        : this.timeTrialMode
+          ? '60s'
+          : this.survivalMode ? `LV ${this.survivalLevel}` : (this.endless ? '∞' : String(this.stageIdx + 1));
       this._ui['pause-score'].textContent = this.score.toLocaleString();
       this._ui['pause-tension'].textContent = `${Math.round(this.kite.tension)}%`;
       this._ui['screen-pause'].classList.remove('hidden');
@@ -1188,12 +1251,16 @@
       this.raceRng = null;
       this.raceStunTimer = 0;
       this.raceSubmitted = false;
+      this.championshipMode = false;
+      this.champRoundDef = null;
+      this._champRoundFinished = false;
       this.timeTrialMode = false;
       this.survivalMode = false;
       this.survivalTime = 0;
       this.survivalLevel = 1;
       this.survivalPeakLevel = 1;
       this._survivalFinished = false;
+      document.body.classList.remove('is-championship');
       document.body.classList.remove('is-time-trial');
       document.body.classList.remove('is-survival');
       if (this._ui['screen-gameover']) {
@@ -1249,6 +1316,7 @@
       if (this._ui['screen-workshop']) this._ui['screen-workshop'].classList.add('hidden');
       this._stopWorkshopPreview();
       if (this._ui['screen-challenges']) this._ui['screen-challenges'].classList.add('hidden');
+      if (this._ui['screen-championship']) this._ui['screen-championship'].classList.add('hidden');
       if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
       if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
       if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
@@ -1337,6 +1405,314 @@
         this._showNotice(msg, 'notice-reward', 3.2, 4, 'DAILY REWARD');
       }
       return res;
+    }
+
+    /* ----- Festival Championship V1 (4-Round Tournament) ----- */
+    openChampionship(preferFinal) {
+      if (!this._ui['screen-championship']) return;
+      this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : this.workshopCoins;
+      this.championship = Sky.Storage.getChampionship ? Sky.Storage.getChampionship() : this.championship;
+      const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+      const allDone = this.championship && this.championship.nextRoundIdx >= rounds.length;
+      this._hideOverlays();
+      this._renderChampionshipUI(Boolean(preferFinal && allDone));
+      this._ui['screen-championship'].classList.remove('hidden');
+    }
+
+    closeChampionship() {
+      if (this._ui['screen-championship']) this._ui['screen-championship'].classList.add('hidden');
+      if (this.mode === 'start') {
+        this._ui['screen-start'].classList.remove('hidden');
+        this._syncStartUI();
+      } else {
+        this.goToMenu();
+      }
+    }
+
+    restartChampionship() {
+      if (Sky.Storage.startNewChampionship) {
+        this.championship = Sky.Storage.startNewChampionship();
+      }
+      this._champLastNewBest = false;
+      this._renderChampionshipUI(false);
+    }
+
+    startNextChampionshipRound() {
+      const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+      this.championship = Sky.Storage.getChampionship ? Sky.Storage.getChampionship() : this.championship;
+      if (!this.championship || this.championship.nextRoundIdx >= rounds.length) {
+        this._renderChampionshipUI(true);
+        return;
+      }
+      const roundDef = rounds[this.championship.nextRoundIdx];
+      Sky.audio.unlock();
+      if (this.raceMode && this.raceMgr) {
+        this.raceMgr.leaveRoom().catch(() => {});
+      }
+      this.raceMode = false;
+      this.raceRng = null;
+      this.raceStunTimer = 0;
+      this.championshipMode = true;
+      this.champRoundDef = roundDef;
+      this._champRoundFinished = false;
+      this.timeTrialMode = roundDef.kind === 'time_trial';
+      this.survivalMode = roundDef.kind === 'survival';
+      this.survivalTime = 0;
+      this.survivalLevel = 1;
+      this.survivalPeakLevel = 1;
+      this._survivalFinished = false;
+      this._runCoinsAwarded = false;
+      this._runCoinsEarned = 0;
+      this._runSeq += 1;
+      this._runId = `${this.championship.tournamentId}_${roundDef.id}_${this._runSeq}`;
+      this._runChallengesRecorded = false;
+      this._runDailyCoins = 0;
+
+      document.body.classList.add('is-championship');
+      document.body.classList.toggle('is-time-trial', this.timeTrialMode);
+      document.body.classList.toggle('is-survival', this.survivalMode);
+      if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.add('hidden');
+      if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
+      if (this._ui['hud-lives']) this._ui['hud-lives'].classList.toggle('hidden', !this.survivalMode);
+      const spw = document.getElementById('stage-progress-wrap');
+      if (spw) spw.classList.add('hidden');
+      if (this._ui['hud-tt-tokens']) this._ui['hud-tt-tokens'].classList.remove('hidden');
+
+      this.mode = 'playing';
+      this.score = 0;
+      this.stageScore = 0;
+      this.stageIdx = roundDef.stageIdx || 0;
+      this.endless = false;
+      this.lives = P.START_LIVES;
+      this.timeFlown = 0;
+      this.tokensCollected = 0;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 1;
+      this.stageClearPause = 0;
+      this.hitstop = 0;
+      this.shakeMag = 0;
+
+      const st = this.survivalMode && Sky.getSurvivalStage ? Sky.getSurvivalStage(1) : Sky.STAGES[this.stageIdx];
+      this.timer = this.survivalMode ? 0 : roundDef.duration;
+      this.stageFrom = st;
+      this.stageTo = st;
+      this.stageBlend = 1;
+      this.lastStageBonus = 0;
+      this._lastScoreShown = 0;
+      this.tutorialActive = false;
+      this._clearNotice();
+      this.missions.reset();
+
+      this.tokens = [];
+      this.mugguRings = [];
+      this.rivals = [];
+      this.birds = [];
+      this.squalls = [];
+      this.lanterns = [];
+      this.buntings = [];
+      this.particles = [];
+      this.popups = [];
+      this.fireworks = [];
+      this.kiteTrail = [];
+      this.snapFlash = 0;
+      this.tokenSpawn = 0.5;
+      this.rivalSpawn = 2.6;
+      this.birdSpawn = 4.8;
+      this.squallSpawn = 7.5;
+      this.lanternSpawn = 2.6;
+
+      this.wind.reset(st);
+      this.kite.reset(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.45);
+      this._resetJoystick();
+      this.touchSlack = false;
+      this._spawnToken('laddu', this.anchor.x - Math.min(130, (this.bounds.right - this.bounds.left) * 0.25), this.bounds.top + 115);
+      this._spawnToken('marigold', this.anchor.x + Math.min(145, (this.bounds.right - this.bounds.left) * 0.26), this.bounds.top + 150);
+
+      this._hideOverlays();
+      this._ui['hud'].classList.remove('hidden');
+      this._pausedByOrientation = false;
+      this._renderLives();
+      Sky.audio.playMusic('gameplay', true);
+      this._updateHUD();
+      this._syncOrientationState();
+    }
+
+    _finishChampionshipRound(completedTarget) {
+      if (this._champRoundFinished || !this.championshipMode || !this.champRoundDef) return;
+      this._champRoundFinished = true;
+      this._runCoinsAwarded = true;
+      this._runChallengesRecorded = true;
+      const roundDef = this.champRoundDef;
+      const stats = {
+        runId: this._runId,
+        score: this.score,
+        tokens: this.tokensCollected,
+        maxCombo: this.maxCombo,
+        duration: this.survivalMode ? Math.min(roundDef.duration, this.survivalTime) : this.timeFlown,
+        livesRemaining: this.survivalMode ? Math.max(0, this.lives) : 0,
+        completedTarget: Boolean(completedTarget)
+      };
+      const res = Sky.Storage.recordChampionshipRound(roundDef.id, stats);
+      this.championship = res.state;
+      this.workshopCoins = res.coins;
+      this._champLastNewBest = Boolean(res.isNewBest);
+
+      const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+      const allDone = this.championship.nextRoundIdx >= rounds.length;
+
+      this._pausedByOrientation = false;
+      this.championshipMode = false;
+      this.champRoundDef = null;
+      this.timeTrialMode = false;
+      this.survivalMode = false;
+      this.mode = 'start';
+      document.body.classList.remove('is-championship', 'is-time-trial', 'is-survival');
+      this._syncOrientationState();
+      this._clearNotice();
+      Sky.audio.updateAmbience(false, 0, 0);
+      this._ui['hud'].classList.add('hidden');
+      this._ui['tension-vignette'].style.opacity = '0';
+
+      if (allDone) {
+        Sky.audio.playGrandCelebration();
+        Sky.audio.playMusic('celebration', true);
+      } else {
+        Sky.audio.playStageClear();
+        Sky.audio.playMusic('menu');
+      }
+
+      this._hideOverlays();
+      this._renderChampionshipUI(allDone);
+      this._ui['screen-championship'].classList.remove('hidden');
+    }
+
+    _renderChampionshipUI(showFinal) {
+      const state = this.championship || (Sky.Storage.getChampionship ? Sky.Storage.getChampionship() : { results: {}, nextRoundIdx: 0, totalScore: 0, bestScore: 0, medalsEarned: {}, bestMedal: 'none' });
+      const rounds = Sky.CHAMPIONSHIP_ROUNDS || [];
+      const allDone = state.nextRoundIdx >= rounds.length;
+      const finalMode = Boolean(showFinal && allDone);
+
+      if (this._ui['champ-coins']) this._ui['champ-coins'].textContent = this.workshopCoins.toLocaleString();
+      if (this._ui['champ-hub-view']) this._ui['champ-hub-view'].classList.toggle('hidden', finalMode);
+      if (this._ui['champ-final-view']) this._ui['champ-final-view'].classList.toggle('hidden', !finalMode);
+      if (this._ui['champ-kicker']) {
+        this._ui['champ-kicker'].textContent = finalMode ? 'TOURNAMENT COMPLETE' : 'TOURNAMENT · 4 ROUNDS';
+      }
+
+      if (this._ui['champ-best-score']) this._ui['champ-best-score'].textContent = `${state.bestScore || 0} / 1000`;
+      const earned = state.medalsEarned || {};
+      for (const id of ['bronze', 'silver', 'gold']) {
+        const el = this._ui[`trophy-${id}`];
+        if (el) el.className = `trophy-chip${earned[id] ? ` earned ${id}` : ''}`;
+      }
+
+      if (!finalMode) {
+        const listEl = this._ui['champ-rounds-list'];
+        if (listEl) {
+          listEl.innerHTML = '';
+          rounds.forEach((def, i) => {
+            const done = state.results[def.id];
+            const isCurrent = !allDone && i === state.nextRoundIdx;
+            const card = document.createElement('div');
+            card.className = `champ-round-card${done ? ' done' : isCurrent ? ' current' : ''}`;
+            card.dataset.roundId = def.id;
+
+            const head = document.createElement('div');
+            head.className = 'champ-round-head';
+            const t = document.createElement('span');
+            t.className = 'champ-round-title';
+            t.textContent = `${def.num}. ${def.title}`;
+            const meta = document.createElement('span');
+            meta.className = 'champ-round-meta';
+            meta.textContent = done ? `${done.champPoints}/${def.weight}` : isCurrent ? `NEXT · ${def.weightPct}%` : `${def.weightPct}%`;
+            head.appendChild(t);
+            head.appendChild(meta);
+
+            const desc = document.createElement('p');
+            desc.className = 'champ-round-desc';
+            desc.textContent = def.desc;
+
+            const stat = document.createElement('div');
+            stat.className = 'champ-round-stat';
+            if (done) {
+              if (def.id === 'survival_trial') {
+                stat.textContent = `${done.completedTarget ? 'Cleared' : 'Ended'} ${formatTime(done.duration)} · ${done.livesRemaining}♥ · ${done.score} pts`;
+              } else if (def.id === 'combo_master') {
+                stat.textContent = `Max x${done.maxCombo} · ${done.score} pts · ${done.tokens} tok`;
+              } else {
+                stat.textContent = `${done.tokens} tokens · ${done.score} pts · x${done.maxCombo}`;
+              }
+            } else {
+              stat.textContent = isCurrent ? 'Ready to fly' : 'Locked until previous round completes';
+            }
+
+            card.appendChild(head);
+            card.appendChild(desc);
+            card.appendChild(stat);
+            listEl.appendChild(card);
+          });
+        }
+
+        const progEl = this._ui['champ-progress-line'];
+        if (progEl) {
+          if (allDone) {
+            progEl.textContent = `All 4 rounds complete · Total ${state.totalScore} / 1000`;
+          } else {
+            const cur = rounds[state.nextRoundIdx];
+            progEl.textContent = `Round ${cur.num} of 4 · Current Total: ${state.totalScore} pts · Bronze 0+ · Silver 550+ · Gold 800+`;
+          }
+        }
+        const playBtn = this._ui['btn-champ-play'];
+        if (playBtn) {
+          playBtn.textContent = allDone
+            ? 'VIEW FINAL RESULTS'
+            : state.nextRoundIdx === 0
+              ? 'START ROUND 1'
+              : `PLAY ROUND ${state.nextRoundIdx + 1}: ${rounds[state.nextRoundIdx].title.toUpperCase()}`;
+        }
+        if (this._ui['btn-champ-reset']) {
+          this._ui['btn-champ-reset'].classList.toggle('hidden', state.nextRoundIdx === 0);
+        }
+        return;
+      }
+
+      const medalObj = Sky.getChampionshipMedal ? Sky.getChampionshipMedal(state.totalScore) : { id: 'bronze', label: 'Bronze Medal', reward: 20 };
+      const badgeEl = this._ui['champ-medal-badge'];
+      if (badgeEl) badgeEl.className = `champ-medal-emblem medal-${medalObj.id}`;
+      if (this._ui['champ-final-ribbon']) {
+        this._ui['champ-final-ribbon'].classList.toggle('hidden', !this._champLastNewBest);
+      }
+      if (this._ui['champ-final-medal-title']) this._ui['champ-final-medal-title'].textContent = medalObj.label;
+      if (this._ui['champ-final-score-line']) this._ui['champ-final-score-line'].textContent = `${state.totalScore} / 1000 Championship Points`;
+
+      let bestRound = null;
+      let totalRoundTokens = 0;
+      const finalList = this._ui['champ-final-rounds'];
+      if (finalList) finalList.innerHTML = '';
+      for (const def of rounds) {
+        const r = state.results[def.id];
+        if (!r) continue;
+        totalRoundTokens += r.tokens;
+        if (!bestRound || r.champPoints / def.weight > bestRound.ratio) {
+          bestRound = { title: def.title, ratio: r.champPoints / def.weight, pts: r.champPoints };
+        }
+        if (finalList) {
+          const box = document.createElement('div');
+          box.className = 'champ-mini-round';
+          const st = document.createElement('strong');
+          st.textContent = `${def.num}. ${def.title}`;
+          const sp = document.createElement('span');
+          sp.textContent = `${r.champPoints}/${def.weight} pts`;
+          box.appendChild(st);
+          box.appendChild(sp);
+          finalList.appendChild(box);
+        }
+      }
+      if (this._ui['champ-best-round']) this._ui['champ-best-round'].textContent = bestRound ? bestRound.title : '—';
+      if (this._ui['champ-bonus-coins']) this._ui['champ-bonus-coins'].textContent = `+${state.bonusAwarded || medalObj.reward}`;
+      if (this._ui['champ-token-coins']) this._ui['champ-token-coins'].textContent = `+${totalRoundTokens}`;
+      if (this._ui['champ-final-best']) this._ui['champ-final-best'].textContent = `${state.bestScore || state.totalScore}`;
     }
 
     /* ----- Daily Sankranti Challenges Screen ----- */
@@ -1752,12 +2128,16 @@
     }
 
     _prepareRaceMatch(state) {
+      this.championshipMode = false;
+      this.champRoundDef = null;
+      this._champRoundFinished = false;
       this.timeTrialMode = false;
       this.survivalMode = false;
       this.survivalTime = 0;
       this.survivalLevel = 1;
       this.survivalPeakLevel = 1;
       this._survivalFinished = false;
+      document.body.classList.remove('is-championship');
       document.body.classList.remove('is-time-trial');
       document.body.classList.remove('is-survival');
       if (this._ui['screen-gameover']) {
@@ -2462,7 +2842,9 @@
       this._renderLives();
 
       if (this.lives <= 0) {
-        if (this.survivalMode) {
+        if (this.championshipMode && this.survivalMode) {
+          this._finishChampionshipRound(false);
+        } else if (this.survivalMode) {
           this._finishSurvival();
         } else {
           this._triggerGameOver('Out of Lives', 'The festival sky got fierce—try reading the wind and dodging early!');
@@ -2654,12 +3036,18 @@
         this.timer = Math.max(0, this.timer - dt);
         if (this.timer <= 0) {
           this.timer = 0;
-          this._finishTimeTrial();
+          if (this.championshipMode) this._finishChampionshipRound(true);
+          else this._finishTimeTrial();
           return;
         }
       } else if (this.survivalMode) {
         this.survivalTime += dt;
         this.timer = this.survivalTime;
+        if (this.championshipMode && this.champRoundDef && this.survivalTime >= this.champRoundDef.duration) {
+          this.survivalTime = this.champRoundDef.duration;
+          this._finishChampionshipRound(true);
+          return;
+        }
         if (Sky.getSurvivalLevel && Sky.getSurvivalStage) {
           const nextLv = Sky.getSurvivalLevel(this.survivalTime);
           if (nextLv > this.survivalLevel) {
@@ -2795,7 +3183,9 @@
           this._showToast('STRING SNAPPED! HOLD SPACE FOR SLACK', '', 2.1);
           this._renderLives();
           if (this.lives <= 0) {
-            if (this.survivalMode) {
+            if (this.championshipMode && this.survivalMode) {
+              this._finishChampionshipRound(false);
+            } else if (this.survivalMode) {
               this._finishSurvival();
             } else {
               this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
@@ -3056,7 +3446,7 @@
     }
 
     _recordHighScore(announce) {
-      if (this.raceMode || this.timeTrialMode || this.survivalMode) return; // Never pollute normal solo high score!
+      if (this.raceMode || this.timeTrialMode || this.survivalMode || this.championshipMode) return; // Never pollute normal solo high score!
       if (this.score > this.highScore) {
         this.highScore = this.score;
         Sky.Storage.setHighScore(this.highScore);
@@ -3197,9 +3587,11 @@
         scoreEl.classList.remove('score-pop');
         if (scoreEl.offsetWidth >= 0) scoreEl.classList.add('score-pop');
       }
-      this._ui['hud-best'].textContent = (this.timeTrialMode
-        ? this.timeTrialBest
-        : this.survivalMode ? this.survivalBestScore : this.highScore).toLocaleString();
+      this._ui['hud-best'].textContent = (this.championshipMode
+        ? (this.championship ? this.championship.bestScore : 0)
+        : this.timeTrialMode
+          ? this.timeTrialBest
+          : this.survivalMode ? this.survivalBestScore : this.highScore).toLocaleString();
       if (this._ui['hud-tt-tokens-val']) {
         this._ui['hud-tt-tokens-val'].textContent = String(this.tokensCollected);
       }
@@ -3225,6 +3617,11 @@
             this._ui['race-opp-bar'].style.width = `${clamp((oppSc / denom) * 100, 0, 100)}%`;
           }
         }
+      } else if (this.championshipMode && this.champRoundDef) {
+        this._ui['hud-stage-num'].textContent = this.champRoundDef.hudLabel;
+        this._ui['hud-stage-name'].textContent = this.survivalMode ? 'TARGET 1:30' : 'CHAMP';
+        this._ui['hud-timer'].textContent = this.survivalMode ? formatTime(this.survivalTime) : formatTime(this.timer);
+        this._ui['hud-timer-pill'].classList.toggle('urgent', !this.survivalMode && this.timer <= 10);
       } else if (this.timeTrialMode) {
         this._ui['hud-stage-num'].textContent = 'TIME TRIAL';
         this._ui['hud-stage-name'].textContent = '60s SPRINT';

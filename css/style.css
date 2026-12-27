@@ -1097,11 +1097,60 @@ kbd {
   width: 100%;
 }
 
+.btn-row.start-actions #btn-play {
+  grid-column: 1 / -1;
+}
+
 .btn-row.start-actions .btn {
   width: 100%;
   min-width: 0;
   padding: 9px 10px;
   font-size: 0.78rem;
+}
+
+.btn-accent {
+  background: linear-gradient(180deg, #ffba26 0%, #f47c15 100%);
+  color: #1f1728;
+  border-color: rgba(255, 244, 210, 0.85);
+  box-shadow: 0 2px 0 #b8530a, 0 5px 12px rgba(244, 124, 21, 0.28);
+}
+
+.btn-accent:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1.5px);
+}
+
+.btn-accent:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #b8530a;
+}
+
+.tt-tokens-pill {
+  background: linear-gradient(180deg, rgba(255, 250, 232, 0.96), rgba(255, 232, 178, 0.92));
+  border-color: #f47c15;
+}
+
+body.is-time-trial .timer-pill {
+  border-color: #e08d14;
+  background: linear-gradient(180deg, #fffdf4, #ffe6a8);
+}
+
+body.is-time-trial .timer-pill.urgent {
+  border-color: #ff2a4b;
+  background: linear-gradient(180deg, #ff586f, #c91d36);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 42, 75, 0.62);
+}
+
+#screen-gameover.is-time-trial-result .missions-summary,
+#screen-gameover.is-time-trial-result #go-rank,
+#screen-gameover.is-time-trial-result .go-bonus-box,
+#screen-gameover.is-time-trial-result .go-stage-box {
+  display: none;
+}
+
+#screen-gameover.is-time-trial-result .stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .btn-icon-label {
@@ -3047,12 +3096,23 @@ body.is-phone-landscape .mini-kite {
 }
 
 body.is-phone-landscape .btn-row.start-actions {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
 }
 
+body.is-phone-landscape .btn-row.start-actions #btn-play,
+body.is-phone-landscape .btn-row.start-actions #btn-time-trial,
+body.is-phone-landscape .btn-row.start-actions #btn-race-open {
+  grid-column: span 2;
+}
+
+body.is-phone-landscape .btn-row.start-actions #btn-howto,
+body.is-phone-landscape .btn-row.start-actions #btn-settings {
+  grid-column: span 3;
+}
+
 body.is-phone-landscape .btn-row.start-actions .btn {
-  min-height: 38px;
+  min-height: 36px;
   padding: 6px 6px;
   font-size: 0.66rem;
 }

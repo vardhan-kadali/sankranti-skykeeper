@@ -13,7 +13,8 @@
     kite: 'sankranti_skykeeper_kite_v1',
     settings: 'sankranti_skykeeper_settings_v1',
     audio: 'sankranti_skykeeper_audio_v1',
-    tutorialDone: 'sankranti_skykeeper_tutorial_v1'
+    tutorialDone: 'sankranti_skykeeper_tutorial_v1',
+    timeTrialBest: 'sankranti_skykeeper_timetrial_best_v1'
   };
 
   const DEFAULT_AUDIO = {
@@ -62,6 +63,18 @@
 
     resetHighScore() {
       return safeSet(KEYS.highScore, 0);
+    },
+
+    getTimeTrialBest() {
+      const raw = safeGet(KEYS.timeTrialBest);
+      if (!raw || !/^\d+$/.test(raw.trim())) return 0;
+      const num = parseInt(raw.trim(), 10);
+      return Number.isFinite(num) && num >= 0 ? num : 0;
+    },
+
+    setTimeTrialBest(score) {
+      const clean = Math.max(0, Math.floor(Number(score) || 0));
+      return safeSet(KEYS.timeTrialBest, clean);
     },
 
     isMuted() {

@@ -30,6 +30,10 @@
               <span class="pill-label">BEST</span>
               <span id="hud-best" class="pill-value">0</span>
             </div>
+            <div id="hud-tt-tokens" class="pill tt-tokens-pill hidden" aria-label="Tokens collected">
+              <span class="pill-label">TOKENS</span>
+              <span id="hud-tt-tokens-val" class="pill-value">0</span>
+            </div>
             <div id="hud-combo" class="combo-badge hidden" aria-label="Combo multiplier">x2</div>
           </div>
           <div class="hud-row hud-row-sub">
@@ -258,6 +262,9 @@
           <button id="btn-play" class="btn btn-primary" type="button">
             <span>FLY NOW</span>
           </button>
+          <button id="btn-time-trial" class="btn btn-accent" type="button">
+            <span>TIME TRIAL</span>
+          </button>
           <button id="btn-race-open" class="btn btn-secondary" type="button">
             KITE RACE (1v1)
           </button>
@@ -366,11 +373,11 @@
             <span class="stat-label">BEST SCORE</span>
             <strong id="go-best" class="stat-value">0</strong>
           </div>
-          <div class="stat-box">
+          <div class="stat-box go-bonus-box">
             <span class="stat-label">BONUS EARNED</span>
             <strong id="go-bonus" class="stat-value">+0</strong>
           </div>
-          <div class="stat-box">
+          <div class="stat-box go-stage-box">
             <span class="stat-label">STAGE</span>
             <strong id="go-stage" class="stat-value">1</strong>
           </div>

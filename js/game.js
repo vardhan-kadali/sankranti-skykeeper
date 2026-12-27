@@ -1,0 +1,2030 @@
+/* ==========================================================================
+   Sankranti Skykeeper — Core Game Controller & Loop
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  const Sky = (root.Skykeeper = root.Skykeeper || {});
+  const P = Sky.PHYSICS;
+  const { clamp, lerp, rand } = Sky.math;
+
+  function formatTime(sec) {
+    const clean = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(clean / 60);
+    const s = clean % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  }
+
+  class SankrantiGame {
+    constructor() {
+      this.canvas = document.getElementById('game-canvas');
+      if (!this.canvas || !this.canvas.getContext) {
+        throw new Error('HTML5 Canvas 2D is not supported in this browser.');
+      }
+
+      this.renderer = new Sky.GameRenderer(this.canvas);
+      this.wind = new Sky.entities.WindSystem();
+      this.kite = new Sky.entities.PlayerKite();
+      this.missions = new Sky.entities.MissionManager();
+
+      // Viewport & world geometry
+      this.viewW = window.innerWidth;
+      this.viewH = window.innerHeight;
+      this.scale = 1;
+      this.worldW = 1280;
+      this.worldH = 720;
+      this.groundY = 598;
+      this.anchor = { x: 640, y: 564 };
+      this.bounds = { left: 90, right: 1190, top: 96, bottom: 510 };
+      this.isTouch = false;
+
+      // Persistent preferences & settings
+      this.highScore = Sky.Storage.getHighScore();
+      this.runStartBest = this.highScore;
+      this.beatBestThisRun = false;
+      this.liveryId = Sky.Storage.getSelectedKite();
+      this.settings = Sky.Storage.getSettings();
+
+      // Game state
+      this.mode = 'start'; // start | playing | paused | celebration | gameover
+      this.time = 0;
+      this.lastFrameTs = 0;
+      this.rafId = 0;
+      this.hitstop = 0;
+      this.shakeMag = 0;
+
+      // Run metrics
+      this.score = 0;
+      this.stageScore = 0;
+      this.stageIdx = 0;
+      this.endless = false;
+      this.endlessMilestoneNext = 350;
+      this.lives = P.START_LIVES;
+      this.timer = 50;
+      this.timeFlown = 0;
+      this.tokensCollected = 0;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 1;
+      this.stageClearPause = 0;
+
+      // Visual sky interpolation
+      this.stageFrom = Sky.STAGES[0];
+      this.stageTo = Sky.STAGES[0];
+      this.stageBlend = 1;
+
+      // World objects
+      this.clouds = [];
+      this.ambientKites = [];
+      this.petals = [];
+      this.mugguRings = [];
+      this.tokens = [];
+      this.rivals = [];
+      this.birds = [];
+      this.squalls = [];
+      this.lanterns = [];
+      this.buntings = [];
+      this.particles = [];
+      this.popups = [];
+      this.fireworks = [];
+      this.kiteTrail = [];
+      this.snapFlash = 0;
+
+      // Celebration & first-flight guide tracking
+      this.lastStageBonus = 0;
+      this.tutorialDone = Sky.Storage.isTutorialDone ? Sky.Storage.isTutorialDone() : false;
+      this.tutorialStep = 0; // 0=steer, 1=slack, 2=collect
+      this.tutorialProgress = 0;
+      this.tutorialActive = false;
+      this._lastScoreShown = 0;
+
+      // Spawn timers
+      this.tokenSpawn = 0.8;
+      this.rivalSpawn = 2.6;
+      this.birdSpawn = 5.0;
+      this.squallSpawn = 7.0;
+      this.lanternSpawn = 3.0;
+      this.fireworkSpawn = 1.6;
+
+      // Inputs
+      this.keys = Object.create(null);
+      this.joyInput = { x: 0, y: 0, active: false, pointerId: null, originX: 0, originY: 0 };
+      this.touchSlack = false;
+      this.howtoReturnMode = null;
+      this.resetArmed = false;
+      this.resetTimer = 0;
+
+      // UI cache
+      this._ui = {};
+      this._cacheUI();
+      this._detectTouch();
+      this._bindEvents();
+      this._resize();
+
+      this.clouds = Sky.entities.createClouds(this.worldW, this.worldH);
+      this.ambientKites = Sky.entities.createAmbientKites(this.worldW, this.groundY);
+      this.petals = Sky.entities.createPetals(this.worldW, this.worldH);
+      this.wind.reset(Sky.STAGES[0]);
+      this.kite.reset(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.42);
+      this._syncStartUI();
+      this._syncMuteIcon();
+      this._syncSettingsUI();
+      this._renderLives();
+
+      this.lastFrameTs = performance.now();
+      this.rafId = requestAnimationFrame((ts) => this._loop(ts));
+    }
+
+    _cacheUI() {
+      const ids = [
+        'hud', 'hud-score', 'hud-best', 'hud-combo', 'hud-lives',
+        'hud-goal-label', 'hud-goal-text', 'hud-goal-fill',
+        'hud-stage-num', 'hud-stage-name', 'hud-timer', 'hud-timer-pill',
+        'hud-mission', 'hud-mission-icon', 'hud-mission-title', 'hud-mission-desc', 'hud-mission-meta', 'hud-mission-fill',
+        'wind-arrow', 'hud-wind-dir', 'hud-wind-label', 'hud-wind-fill',
+        'hud-tension-state', 'hud-tension-pct', 'hud-tension-fill', 'hud-tension-needle',
+        'hud-shield-pill', 'tension-vignette',
+        'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
+        'btn-start-mute', 'start-sound-on', 'start-sound-off',
+        'flight-hint', 'btn-skip-hint', 'flight-hint-step', 'fh-dot-0', 'fh-dot-1', 'fh-dot-2',
+        'stage-banner', 'stage-banner-kicker', 'stage-banner-title', 'stage-banner-sub', 'stage-banner-challenge',
+        'mission-toast', 'mission-toast-title', 'mission-toast-reward',
+        'alert-toast',
+        'screen-start', 'start-best', 'btn-play', 'btn-howto', 'btn-settings',
+        'screen-pause', 'pause-stage', 'pause-score', 'pause-tension',
+        'btn-resume', 'btn-pause-howto', 'btn-pause-settings', 'btn-pause-restart', 'btn-pause-menu',
+        'screen-celebration', 'celeb-score', 'celeb-best', 'celeb-bonus', 'celeb-rank', 'celeb-mission-count', 'celeb-missions-list',
+        'btn-continue-endless', 'btn-celeb-menu',
+        'screen-gameover', 'gameover-badge', 'gameover-kicker', 'gameover-title', 'gameover-reason',
+        'go-score', 'go-best', 'go-bonus', 'go-rank', 'go-stage', 'go-tokens', 'go-combo', 'go-time',
+        'go-mission-count', 'go-missions-list',
+        'btn-restart', 'btn-menu',
+        'screen-howto', 'btn-howto-close', 'btn-reset-best',
+        'screen-settings', 'btn-settings-close', 'btn-settings-reset',
+        'set-music-btn', 'set-music-vol', 'set-music-vol-val',
+        'set-sfx-btn', 'set-sfx-vol', 'set-sfx-vol-val',
+        'set-contrast-btn', 'set-effects-btn', 'set-touch-btn',
+        'joystick-zone', 'joystick-knob', 'slack-btn'
+      ];
+      for (const id of ids) {
+        this._ui[id] = document.getElementById(id);
+      }
+      this._tensionDock = document.querySelector('.tension-dock');
+      this._liveryBtns = Array.from(document.querySelectorAll('.livery-btn'));
+    }
+
+    _detectTouch() {
+      if (this.settings.touchMode === 'on') {
+        this._enableTouchUI();
+        return;
+      }
+      if (this.settings.touchMode === 'off') {
+        this.isTouch = false;
+        document.body.classList.remove('is-touch');
+        return;
+      }
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (coarse) {
+        this._enableTouchUI();
+      }
+    }
+
+    _enableTouchUI() {
+      if (this.settings && this.settings.touchMode === 'off') return;
+      if (this.isTouch) return;
+      this.isTouch = true;
+      document.body.classList.add('is-touch');
+      this._resize();
+    }
+
+    _resize() {
+      const rect = this.canvas.parentElement
+        ? this.canvas.parentElement.getBoundingClientRect()
+        : { width: window.innerWidth, height: window.innerHeight };
+      this.viewW = Math.max(320, rect.width || window.innerWidth);
+      this.viewH = Math.max(320, rect.height || window.innerHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      this.canvas.width = Math.round(this.viewW * dpr);
+      this.canvas.height = Math.round(this.viewH * dpr);
+      this.canvas.style.width = `${this.viewW}px`;
+      this.canvas.style.height = `${this.viewH}px`;
+      this.renderer.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Adaptive scale preserving comfortable sky & play corridor across desktop & mobile
+      this.scale = Math.min(this.viewW / P.MIN_WORLD_W, this.viewH / P.MIN_WORLD_H);
+      this.worldW = this.viewW / this.scale;
+      this.worldH = this.viewH / this.scale;
+
+      const touchTall = this.isTouch && this.worldH > 840;
+      const groundMargin = touchTall ? P.TOUCH_GROUND_MARGIN : (this.isTouch ? 196 : P.GROUND_MARGIN);
+      this.groundY = this.worldH - groundMargin;
+      this.anchor = { x: this.worldW * 0.5, y: this.groundY - 34 };
+
+      const halfW = Math.min(this.worldW * 0.5 - 38, P.MAX_PLAY_HALF_W);
+      this.bounds = {
+        left: this.worldW * 0.5 - halfW,
+        right: this.worldW * 0.5 + halfW,
+        top: this.worldW < 700 ? 168 : P.TOP_SAFE_Y,
+        bottom: this.groundY - P.KITE_BOTTOM_CLEARANCE
+      };
+
+      // Clamp active kite inside new bounds safely
+      this.kite.x = clamp(this.kite.x, this.bounds.left, this.bounds.right);
+      this.kite.y = clamp(this.kite.y, this.bounds.top, this.bounds.bottom);
+      if (this.buntings.length > 0) {
+        this.buntings = Sky.entities.createBuntings(this.bounds, this.buntings.length);
+      }
+      for (const ring of this.mugguRings) {
+        ring.x = clamp(ring.x, this.bounds.left + 48, this.bounds.right - 48);
+        ring.y = clamp(ring.y, this.bounds.top + 44, this.bounds.bottom - 44);
+      }
+      if (this.ambientKites.length > 0) {
+        for (const k of this.ambientKites) {
+          k.y = clamp(k.y, 55, Math.max(120, this.groundY - 140));
+        }
+      }
+      if (this._ui && this._ui['flight-hint']) {
+        this._syncTutorialUI();
+      }
+    }
+
+    _bindEvents() {
+      window.addEventListener('resize', () => this._resize());
+      window.addEventListener('pointerdown', (e) => {
+        Sky.audio.unlock();
+        if (e.pointerType === 'touch') {
+          this._enableTouchUI();
+        }
+      }, { passive: true });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.mode === 'playing') {
+          this.pauseGame();
+        }
+      });
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        Sky.audio.unlock();
+        const k = e.code;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) {
+          e.preventDefault();
+        }
+        this.keys[k] = true;
+
+        if (e.repeat) return;
+
+        if (k === 'KeyM') {
+          this.toggleMute();
+          return;
+        }
+
+        if (k === 'Escape') {
+          if (!this._ui['screen-settings'].classList.contains('hidden')) {
+            this.closeSettings();
+          } else if (!this._ui['screen-howto'].classList.contains('hidden')) {
+            this.closeHowTo();
+          } else if (this.mode === 'playing') {
+            this.pauseGame();
+          } else if (this.mode === 'paused') {
+            this.resumeGame();
+          }
+          return;
+        }
+
+        if (k === 'KeyP' && (this.mode === 'playing' || this.mode === 'paused')) {
+          if (!this._ui['screen-howto'].classList.contains('hidden') || !this._ui['screen-settings'].classList.contains('hidden')) return;
+          if (this.mode === 'playing') this.pauseGame();
+          else this.resumeGame();
+          return;
+        }
+
+        if (k === 'Enter' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')) {
+          if (this.mode === 'start' || this.mode === 'gameover') {
+            this.startGame();
+          } else if (this.mode === 'celebration') {
+            this.continueEndless();
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys[e.code] = false;
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys = Object.create(null);
+        this.touchSlack = false;
+        this._resetJoystick();
+      });
+
+      // Buttons
+      this._ui['btn-play'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.startGame();
+      });
+      this._ui['btn-howto'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.openHowTo('start');
+      });
+      this._ui['btn-pause-howto'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.openHowTo('paused');
+      });
+      this._ui['btn-howto-close'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.closeHowTo();
+      });
+      this._ui['btn-settings'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.openSettings();
+      });
+      this._ui['btn-pause-settings'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.openSettings();
+      });
+      this._ui['btn-settings-close'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.closeSettings();
+      });
+      this._ui['set-music-btn'].addEventListener('click', () => {
+        Sky.audio.unlock();
+        Sky.audio.setMusicEnabled(!Sky.audio.musicEnabled);
+        Sky.audio.playClick();
+        this._syncMuteIcon();
+        this._syncSettingsUI();
+      });
+      this._ui['set-music-vol'].addEventListener('input', (e) => {
+        Sky.audio.unlock();
+        const pct = clamp(parseInt(e.target.value, 10) || 0, 0, 100);
+        Sky.audio.setMusicVolume(pct / 100);
+        this._ui['set-music-vol-val'].textContent = `${pct}%`;
+      });
+      this._ui['set-sfx-btn'].addEventListener('click', () => {
+        Sky.audio.unlock();
+        Sky.audio.setSfxEnabled(!Sky.audio.sfxEnabled);
+        if (Sky.audio.sfxEnabled) Sky.audio.playClick();
+        this._syncMuteIcon();
+        this._syncSettingsUI();
+      });
+      this._ui['set-sfx-vol'].addEventListener('input', (e) => {
+        Sky.audio.unlock();
+        const pct = clamp(parseInt(e.target.value, 10) || 0, 0, 100);
+        Sky.audio.setSfxVolume(pct / 100);
+        this._ui['set-sfx-vol-val'].textContent = `${pct}%`;
+      });
+      this._ui['set-contrast-btn'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.settings.highContrastString = !this.settings.highContrastString;
+        Sky.Storage.setSettings(this.settings);
+        this._syncSettingsUI();
+      });
+      this._ui['set-effects-btn'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.settings.reducedEffects = !this.settings.reducedEffects;
+        Sky.Storage.setSettings(this.settings);
+        this._syncSettingsUI();
+      });
+      this._ui['set-touch-btn'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        const order = ['auto', 'on', 'off'];
+        const next = order[(order.indexOf(this.settings.touchMode) + 1) % order.length];
+        this.settings.touchMode = next;
+        Sky.Storage.setSettings(this.settings);
+        if (next === 'on') {
+          this.isTouch = true;
+          document.body.classList.add('is-touch');
+        } else if (next === 'off') {
+          this.isTouch = false;
+          document.body.classList.remove('is-touch');
+        } else {
+          this.isTouch = false;
+          document.body.classList.remove('is-touch');
+          this._detectTouch();
+        }
+        this._resize();
+        this._syncSettingsUI();
+      });
+      this._ui['btn-continue-endless'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.continueEndless();
+      });
+      this._ui['btn-celeb-menu'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.goToMenu();
+      });
+      this._ui['btn-mute'].addEventListener('click', () => this.toggleMute());
+      if (this._ui['btn-start-mute']) {
+        this._ui['btn-start-mute'].addEventListener('click', () => this.toggleMute());
+      }
+      if (this._ui['btn-skip-hint']) {
+        this._ui['btn-skip-hint'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._finishTutorial();
+        });
+      }
+      this._ui['btn-pause'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        if (this.mode === 'playing') this.pauseGame();
+        else if (this.mode === 'paused') this.resumeGame();
+      });
+      this._ui['btn-resume'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.resumeGame();
+      });
+      this._ui['btn-pause-restart'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.startGame();
+      });
+      this._ui['btn-pause-menu'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.goToMenu();
+      });
+      this._ui['btn-restart'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.startGame();
+      });
+      this._ui['btn-menu'].addEventListener('click', () => {
+        Sky.audio.playClick();
+        this.goToMenu();
+      });
+
+      // Inline two-step Reset Best Score confirmation (in both How To Play & Settings)
+      const handleResetBest = (btn) => {
+        Sky.audio.playClick();
+        if (!this.resetArmed) {
+          this.resetArmed = true;
+          this.resetTimer = 3.2;
+          btn.textContent = 'Click again to confirm reset';
+        } else {
+          this.resetArmed = false;
+          Sky.Storage.resetHighScore();
+          this.highScore = 0;
+          this.runStartBest = 0;
+          this.beatBestThisRun = false;
+          this._syncStartUI();
+          this._ui['hud-best'].textContent = '0';
+          this._ui['btn-reset-best'].textContent = 'Best Score Cleared';
+          this._ui['btn-settings-reset'].textContent = 'Best Score Cleared';
+        }
+      };
+      this._ui['btn-reset-best'].addEventListener('click', () => handleResetBest(this._ui['btn-reset-best']));
+      this._ui['btn-settings-reset'].addEventListener('click', () => handleResetBest(this._ui['btn-settings-reset']));
+
+      // Kite livery selection
+      for (const btn of this._liveryBtns) {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.kite;
+          if (!Sky.KITE_LIVERIES[id]) return;
+          Sky.audio.playClick();
+          this.liveryId = id;
+          Sky.Storage.setSelectedKite(id);
+          this._syncLiveryButtons();
+        });
+      }
+
+      // Touch Joystick (Pointer Events for clean multi-touch)
+      const zone = this._ui['joystick-zone'];
+      zone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this._enableTouchUI();
+        zone.setPointerCapture(e.pointerId);
+        const r = zone.getBoundingClientRect();
+        this.joyInput.active = true;
+        this.joyInput.pointerId = e.pointerId;
+        this.joyInput.originX = r.left + r.width * 0.5;
+        this.joyInput.originY = r.top + r.height * 0.5;
+        this._updateJoystick(e.clientX, e.clientY);
+      });
+      zone.addEventListener('pointermove', (e) => {
+        if (!this.joyInput.active || e.pointerId !== this.joyInput.pointerId) return;
+        e.preventDefault();
+        this._updateJoystick(e.clientX, e.clientY);
+      });
+      const endJoy = (e) => {
+        if (this.joyInput.pointerId === e.pointerId) {
+          this._resetJoystick();
+        }
+      };
+      zone.addEventListener('pointerup', endJoy);
+      zone.addEventListener('pointercancel', endJoy);
+
+      // Touch Slack button
+      const slackBtn = this._ui['slack-btn'];
+      slackBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this._enableTouchUI();
+        slackBtn.setPointerCapture(e.pointerId);
+        this.touchSlack = true;
+        slackBtn.classList.add('active');
+      });
+      const endSlack = (e) => {
+        e.preventDefault();
+        this.touchSlack = false;
+        slackBtn.classList.remove('active');
+      };
+      slackBtn.addEventListener('pointerup', endSlack);
+      slackBtn.addEventListener('pointercancel', endSlack);
+      slackBtn.addEventListener('pointerleave', () => {
+        this.touchSlack = false;
+        slackBtn.classList.remove('active');
+      });
+    }
+
+    _updateJoystick(clientX, clientY) {
+      const maxR = 38;
+      const dx = clientX - this.joyInput.originX;
+      const dy = clientY - this.joyInput.originY;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, maxR);
+      const angle = Math.atan2(dy, dx);
+      const nx = dist > 4 ? (Math.cos(angle) * clampedDist) / maxR : 0;
+      const ny = dist > 4 ? (Math.sin(angle) * clampedDist) / maxR : 0;
+      this.joyInput.x = nx;
+      this.joyInput.y = ny;
+      this._ui['joystick-knob'].style.transform = `translate(${nx * maxR}px, ${ny * maxR}px)`;
+    }
+
+    _resetJoystick() {
+      this.joyInput.active = false;
+      this.joyInput.pointerId = null;
+      this.joyInput.x = 0;
+      this.joyInput.y = 0;
+      if (this._ui['joystick-knob']) {
+        this._ui['joystick-knob'].style.transform = 'translate(0px, 0px)';
+      }
+    }
+
+    _syncLiveryButtons() {
+      for (const btn of this._liveryBtns) {
+        const active = btn.dataset.kite === this.liveryId;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      }
+    }
+
+    _syncStartUI() {
+      this._ui['start-best'].textContent = this.highScore.toLocaleString();
+      this._syncLiveryButtons();
+    }
+
+    _syncMuteIcon() {
+      const muted = Sky.audio.muted;
+      this._ui['icon-sound-on'].classList.toggle('hidden', muted);
+      this._ui['icon-sound-off'].classList.toggle('hidden', !muted);
+      if (this._ui['start-sound-on']) {
+        this._ui['start-sound-on'].classList.toggle('hidden', muted);
+      }
+      if (this._ui['start-sound-off']) {
+        this._ui['start-sound-off'].classList.toggle('hidden', !muted);
+      }
+    }
+
+    _computeRank() {
+      const done = this.missions.completedIds.size;
+      if (this.endless && this.score >= 2200) return 'AAKASH UTSAV LEGEND';
+      if (this.endless || done >= 5) return 'PEDDA PANDUGA CHAMPION';
+      if (this.stageIdx >= 3 || done >= 3 || this.score >= 900) return 'MUGGU SKYMASTER';
+      if (this.stageIdx >= 1 || done >= 1 || this.score >= 250) return 'VILLAGE WIND RIDER';
+      return 'DAWN KITE APPRENTICE';
+    }
+
+    _totalMissionBonus() {
+      return this.missions.completedList.reduce((acc, m) => acc + (Number(m.rewardPoints) || 0), 0);
+    }
+
+    _syncTutorialUI() {
+      const el = this._ui['flight-hint'];
+      if (!el) return;
+      if (!this.tutorialActive || this.mode !== 'playing') {
+        el.classList.add('hidden');
+        return;
+      }
+      el.classList.remove('hidden');
+      const labels = this.isTouch
+        ? [
+          '1/3 · Drag left stick to steer',
+          '2/3 · Hold SLACK button briefly',
+          '3/3 · Collect 1 glowing token!'
+        ]
+        : [
+          '1/3 · Steer with WASD / Arrows',
+          '2/3 · Hold SPACE / SHIFT for Slack',
+          '3/3 · Collect 1 glowing token!'
+        ];
+      this._ui['flight-hint-step'].textContent = labels[this.tutorialStep] || labels[0];
+      for (let i = 0; i < 3; i++) {
+        const d = this._ui[`fh-dot-${i}`];
+        if (!d) continue;
+        d.className = 'fh-dot' + (i < this.tutorialStep ? ' done' : i === this.tutorialStep ? ' active' : '');
+      }
+    }
+
+    _finishTutorial() {
+      this.tutorialActive = false;
+      this.tutorialDone = true;
+      if (Sky.Storage.setTutorialDone) Sky.Storage.setTutorialDone(true);
+      this._syncTutorialUI();
+    }
+
+    toggleMute() {
+      Sky.audio.unlock();
+      Sky.audio.toggleMute();
+      this._syncMuteIcon();
+      this._syncSettingsUI();
+    }
+
+    _syncSettingsUI() {
+      if (!this._ui['set-music-btn']) return;
+      const musicOn = Boolean(Sky.audio.musicEnabled && !Sky.audio.globalMuted);
+      this._ui['set-music-btn'].textContent = musicOn ? 'ON' : 'OFF';
+      this._ui['set-music-btn'].classList.toggle('on', musicOn);
+      this._ui['set-music-btn'].setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+
+      const mPct = Math.round(Sky.audio.musicVolume * 100);
+      this._ui['set-music-vol'].value = String(mPct);
+      this._ui['set-music-vol-val'].textContent = `${mPct}%`;
+
+      const sfxOn = Boolean(Sky.audio.sfxEnabled && !Sky.audio.globalMuted);
+      this._ui['set-sfx-btn'].textContent = sfxOn ? 'ON' : 'OFF';
+      this._ui['set-sfx-btn'].classList.toggle('on', sfxOn);
+      this._ui['set-sfx-btn'].setAttribute('aria-pressed', sfxOn ? 'true' : 'false');
+
+      const sPct = Math.round(Sky.audio.sfxVolume * 100);
+      this._ui['set-sfx-vol'].value = String(sPct);
+      this._ui['set-sfx-vol-val'].textContent = `${sPct}%`;
+
+      const hc = this.settings.highContrastString;
+      this._ui['set-contrast-btn'].textContent = hc ? 'ON' : 'OFF';
+      this._ui['set-contrast-btn'].classList.toggle('on', hc);
+      this._ui['set-contrast-btn'].setAttribute('aria-pressed', hc ? 'true' : 'false');
+
+      const re = this.settings.reducedEffects;
+      this._ui['set-effects-btn'].textContent = re ? 'ON' : 'OFF';
+      this._ui['set-effects-btn'].classList.toggle('on', re);
+      this._ui['set-effects-btn'].setAttribute('aria-pressed', re ? 'true' : 'false');
+
+      const tm = this.settings.touchMode;
+      this._ui['set-touch-btn'].textContent = tm.toUpperCase();
+      this._ui['set-touch-btn'].classList.toggle('on', tm === 'on');
+    }
+
+    openSettings() {
+      this.resetArmed = false;
+      this._ui['btn-settings-reset'].textContent = 'Reset Best Score';
+      this._syncSettingsUI();
+      this._ui['screen-settings'].classList.remove('hidden');
+    }
+
+    closeSettings() {
+      this._ui['screen-settings'].classList.add('hidden');
+      this.resetArmed = false;
+    }
+
+    openHowTo(fromMode) {
+      this.howtoReturnMode = fromMode;
+      this.resetArmed = false;
+      this._ui['btn-reset-best'].textContent = 'Reset Best Score';
+      this._ui['screen-howto'].classList.remove('hidden');
+    }
+
+    closeHowTo() {
+      this._ui['screen-howto'].classList.add('hidden');
+      this.resetArmed = false;
+    }
+
+    getCurrentStage() {
+      if (this.endless) return Sky.ENDLESS_STAGE;
+      return Sky.STAGES[Math.min(this.stageIdx, Sky.STAGES.length - 1)];
+    }
+
+    startGame() {
+      Sky.audio.unlock();
+      Sky.audio.playMusic('gameplay', true);
+      this.mode = 'playing';
+      this.score = 0;
+      this.stageScore = 0;
+      this.stageIdx = 0;
+      this.endless = false;
+      this.endlessMilestoneNext = Sky.ENDLESS_STAGE.milestone;
+      this.runStartBest = this.highScore;
+      this.beatBestThisRun = false;
+      this.lives = P.START_LIVES;
+      this.timeFlown = 0;
+      this.tokensCollected = 0;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 1;
+      this.stageClearPause = 0;
+      this.hitstop = 0;
+      this.shakeMag = 0;
+
+      const st = Sky.STAGES[0];
+      this.timer = st.duration;
+      this.stageFrom = st;
+      this.stageTo = st;
+      this.stageBlend = 1;
+      this.lastStageBonus = 0;
+      this._lastScoreShown = 0;
+      this.tutorialActive = !this.tutorialDone;
+      this.tutorialStep = 0;
+      this.tutorialProgress = 0;
+
+      clearTimeout(this._bannerTimeout);
+      clearTimeout(this._toastTimeout);
+      clearTimeout(this._missionToastTimeout);
+      this._ui['mission-toast'].classList.add('hidden');
+      this._ui['alert-toast'].classList.add('hidden');
+
+      this.missions.reset();
+      this.missions.ensureActive(1);
+
+      this.tokens = [];
+      this.mugguRings = [];
+      this.rivals = [];
+      this.birds = [];
+      this.squalls = [];
+      this.lanterns = [];
+      this.buntings = Sky.entities.createBuntings(this.bounds, st.buntingCount);
+      this.particles = [];
+      this.popups = [];
+      this.fireworks = [];
+      this.kiteTrail = [];
+      this.snapFlash = 0;
+
+      this.tokenSpawn = 0.5;
+      this.rivalSpawn = 2.6;
+      this.birdSpawn = 4.8;
+      this.squallSpawn = 7.5;
+      this.lanternSpawn = 2.6;
+      this.fireworkSpawn = 1.6;
+
+      this.wind.reset(st);
+      this.kite.reset(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.45);
+      this._resetJoystick();
+      this.touchSlack = false;
+
+      // Seed two welcoming festival tokens immediately so player has an instant objective
+      this._spawnToken('laddu', this.anchor.x - Math.min(130, (this.bounds.right - this.bounds.left) * 0.25), this.bounds.top + 115);
+      this._spawnToken('marigold', this.anchor.x + Math.min(145, (this.bounds.right - this.bounds.left) * 0.26), this.bounds.top + 150);
+
+      this._hideOverlays();
+      this._ui['hud'].classList.remove('hidden');
+      this._renderLives();
+      this._syncTutorialUI();
+      this._showStageBanner(`STAGE ${st.num} · ${st.code}`, st.title, st.tip, st.challenge, 2.9);
+      this._updateHUD();
+    }
+
+    pauseGame() {
+      if (this.mode !== 'playing') return;
+      this.mode = 'paused';
+      if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
+      this._ui['pause-stage'].textContent = this.endless ? '∞' : String(this.stageIdx + 1);
+      this._ui['pause-score'].textContent = this.score.toLocaleString();
+      this._ui['pause-tension'].textContent = `${Math.round(this.kite.tension)}%`;
+      this._ui['screen-pause'].classList.remove('hidden');
+      Sky.audio.setPaused(true);
+      Sky.audio.updateAmbience(false, 0, 0);
+    }
+
+    resumeGame() {
+      if (this.mode !== 'paused') return;
+      this.mode = 'playing';
+      this._ui['screen-pause'].classList.add('hidden');
+      this._syncTutorialUI();
+      Sky.audio.setPaused(false);
+      this.lastFrameTs = performance.now();
+    }
+
+    goToMenu() {
+      this.mode = 'start';
+      clearTimeout(this._bannerTimeout);
+      clearTimeout(this._toastTimeout);
+      clearTimeout(this._missionToastTimeout);
+      this._hideOverlays();
+      this._ui['hud'].classList.add('hidden');
+      if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
+      this._ui['stage-banner'].classList.add('hidden');
+      this._ui['mission-toast'].classList.add('hidden');
+      this._ui['alert-toast'].classList.add('hidden');
+      this._ui['tension-vignette'].style.opacity = '0';
+      this._ui['screen-start'].classList.remove('hidden');
+      this._resetJoystick();
+      this.touchSlack = false;
+      this.keys = Object.create(null);
+      this._syncStartUI();
+      this.stageFrom = Sky.STAGES[0];
+      this.stageTo = Sky.STAGES[0];
+      this.stageBlend = 1;
+      this.missions.reset();
+      this.tokens = [];
+      this.mugguRings = [];
+      this.rivals = [];
+      this.birds = [];
+      this.squalls = [];
+      this.lanterns = [];
+      this.buntings = [];
+      this.particles = [];
+      this.popups = [];
+      this.fireworks = [];
+      this.kiteTrail = [];
+      this.snapFlash = 0;
+      Sky.audio.updateAmbience(false, 0, 0);
+      Sky.audio.playMusic('menu');
+    }
+
+    _hideOverlays() {
+      this._ui['screen-start'].classList.add('hidden');
+      this._ui['screen-pause'].classList.add('hidden');
+      this._ui['screen-celebration'].classList.add('hidden');
+      this._ui['screen-gameover'].classList.add('hidden');
+      this._ui['screen-howto'].classList.add('hidden');
+      this._ui['screen-settings'].classList.add('hidden');
+    }
+
+    _renderMissionsList(containerEl, countEl) {
+      const total = (Sky.MISSIONS || []).length;
+      const done = this.missions.completedList;
+      const bonusSum = done.reduce((acc, m) => acc + (Number(m.rewardPoints) || 0), 0);
+      if (countEl) {
+        countEl.textContent = done.length ? `${done.length} / ${total} · +${bonusSum} pts` : `0 / ${total}`;
+      }
+      if (!containerEl) return;
+      containerEl.innerHTML = '';
+      if (!done.length) {
+        const empty = document.createElement('span');
+        empty.className = 'mission-empty';
+        empty.textContent = 'No bonus missions completed yet — try again next flight!';
+        containerEl.appendChild(empty);
+        return;
+      }
+      for (const m of done) {
+        const chip = document.createElement('span');
+        chip.className = 'mission-chip';
+        chip.textContent = `✓ ${m.title} (+${m.rewardPoints})`;
+        containerEl.appendChild(chip);
+      }
+    }
+
+    continueEndless() {
+      if (this.mode !== 'celebration') return;
+      this._ui['screen-celebration'].classList.add('hidden');
+      this._ui['hud'].classList.remove('hidden');
+      this.mode = 'playing';
+      this.lastFrameTs = performance.now();
+      this._showStageBanner(
+        'ENDLESS CELEBRATION',
+        Sky.ENDLESS_STAGE.title,
+        Sky.ENDLESS_STAGE.tip,
+        'Score, lives & missions carry forward!',
+        3.0
+      );
+      this._updateHUD();
+    }
+
+    _triggerGameOver(title, reason) {
+      this.mode = 'gameover';
+      clearTimeout(this._bannerTimeout);
+      clearTimeout(this._toastTimeout);
+      clearTimeout(this._missionToastTimeout);
+      this._ui['stage-banner'].classList.add('hidden');
+      this._ui['mission-toast'].classList.add('hidden');
+      this._ui['alert-toast'].classList.add('hidden');
+      Sky.audio.updateAmbience(false, 0, 0);
+      Sky.audio.playGameOver();
+
+      const isNewBest = this.score > 0 && (this.beatBestThisRun || this.score > this.runStartBest);
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        Sky.Storage.setHighScore(this.highScore);
+      }
+
+      this._ui['hud'].classList.add('hidden');
+      if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
+      this._ui['tension-vignette'].style.opacity = '0';
+      this._ui['gameover-kicker'].textContent = this.endless ? 'AAKASH UTSAV COMPLETE' : 'FESTIVAL ENDED';
+      this._ui['gameover-badge'].classList.toggle('hidden', !isNewBest);
+      this._ui['gameover-title'].textContent = title;
+      this._ui['gameover-reason'].textContent = reason;
+      this._ui['go-score'].textContent = this.score.toLocaleString();
+      this._ui['go-best'].textContent = this.highScore.toLocaleString();
+      if (this._ui['go-bonus']) this._ui['go-bonus'].textContent = `+${this._totalMissionBonus()}`;
+      if (this._ui['go-rank']) this._ui['go-rank'].textContent = this._computeRank();
+      this._ui['go-stage'].textContent = this.endless ? 'ENDLESS' : `${this.stageIdx + 1} / 5`;
+      this._ui['go-tokens'].textContent = String(this.tokensCollected);
+      this._ui['go-combo'].textContent = `x${this.maxCombo}`;
+      this._ui['go-time'].textContent = formatTime(this.timeFlown);
+      this._renderMissionsList(this._ui['go-missions-list'], this._ui['go-mission-count']);
+      this._ui['screen-gameover'].classList.remove('hidden');
+    }
+
+    _showStageBanner(kicker, title, sub, challenge, duration) {
+      clearTimeout(this._toastTimeout);
+      this._ui['alert-toast'].classList.add('hidden');
+      this._ui['stage-banner-kicker'].textContent = kicker;
+      this._ui['stage-banner-title'].textContent = title;
+      this._ui['stage-banner-sub'].textContent = sub;
+      const chEl = this._ui['stage-banner-challenge'];
+      if (challenge) {
+        chEl.textContent = challenge;
+        chEl.classList.remove('hidden');
+      } else {
+        chEl.classList.add('hidden');
+      }
+      this._ui['stage-banner'].classList.remove('hidden');
+      clearTimeout(this._bannerTimeout);
+      this._bannerTimeout = setTimeout(() => {
+        this._ui['stage-banner'].classList.add('hidden');
+      }, (duration || 2.8) * 1000);
+    }
+
+    _showMissionToast(mission) {
+      this._ui['mission-toast-title'].textContent = mission.title;
+      this._ui['mission-toast-reward'].textContent = mission.rewardLabel;
+      this._ui['mission-toast'].classList.remove('hidden');
+      clearTimeout(this._missionToastTimeout);
+      this._missionToastTimeout = setTimeout(() => {
+        this._ui['mission-toast'].classList.add('hidden');
+      }, 2800);
+    }
+
+    _showToast(text, styleClass, duration) {
+      const el = this._ui['alert-toast'];
+      el.textContent = text;
+      el.className = 'alert-toast' + (styleClass ? ` ${styleClass}` : '');
+      clearTimeout(this._toastTimeout);
+      this._toastTimeout = setTimeout(() => {
+        el.classList.add('hidden');
+      }, (duration || 1.7) * 1000);
+    }
+
+    _renderLives() {
+      const tray = this._ui['hud-lives'];
+      tray.innerHTML = '';
+      const total = Math.max(P.START_LIVES, this.lives);
+      for (let i = 0; i < total; i++) {
+        const lost = i >= this.lives;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 26');
+        svg.setAttribute('class', `life-kite${lost ? ' lost' : ''}`);
+        svg.setAttribute('aria-hidden', 'true');
+        svg.innerHTML =
+          '<polygon points="12,18 8,24 12,22 16,24" fill="#e03e52"/>' +
+          '<polygon points="12,2 21,11 12,20 3,11" fill="#e03e52" stroke="#1a2142" stroke-width="1.6"/>' +
+          '<polygon points="12,2 21,11 12,11" fill="#ffb703"/>';
+        tray.appendChild(svg);
+      }
+    }
+
+    _readInput() {
+      let x = 0;
+      let y = 0;
+      if (this.keys.ArrowLeft || this.keys.KeyA) x -= 1;
+      if (this.keys.ArrowRight || this.keys.KeyD) x += 1;
+      if (this.keys.ArrowUp || this.keys.KeyW) y -= 1;
+      if (this.keys.ArrowDown || this.keys.KeyS) y += 1;
+
+      if (this.joyInput.active) {
+        x += this.joyInput.x;
+        y += this.joyInput.y;
+      }
+      const mag = Math.hypot(x, y);
+      if (mag > 1) {
+        x /= mag;
+        y /= mag;
+      }
+      const slack = Boolean(this.keys.Space || this.keys.ShiftLeft || this.keys.ShiftRight || this.touchSlack);
+      return { x, y, slack };
+    }
+
+    _addParticles(x, y, count, colors, shape, speed) {
+      for (let i = 0; i < count; i++) {
+        const ang = rand(0, Math.PI * 2);
+        const spd = rand(speed * 0.35, speed);
+        const maxLife = rand(0.38, 0.85);
+        this.particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - rand(10, 40),
+          size: rand(3.5, 6.5),
+          color: colors[i % colors.length],
+          shape: shape || 'square',
+          rot: rand(0, Math.PI * 2),
+          rotSpeed: rand(-8, 8),
+          life: maxLife,
+          maxLife
+        });
+      }
+    }
+
+    _addPopup(x, y, text, color, size) {
+      this.popups.push({
+        x, y,
+        text,
+        color: color || '#fff6d6',
+        size: size || 21,
+        vy: -56,
+        life: 0.95,
+        maxLife: 0.95
+      });
+    }
+
+    _spawnToken(forceType, fx, fy) {
+      const st = this.getCurrentStage();
+      let type = forceType;
+      if (!type) {
+        // Gentle Laddu bias (~45.6% total vs 32% baseline) only while Sweet Collector is active
+        const sweetActive = Boolean(this.missions.active && this.missions.active.id === 'sweet_collector');
+        if (sweetActive && Math.random() < 0.2) {
+          type = 'laddu';
+        } else {
+          const r = Math.random();
+          if (this.lives < P.MAX_LIVES && r < 0.065 && (this.stageIdx >= 1 || this.endless)) {
+            type = 'firki';
+          } else if (r < 0.16 && (this.stageIdx >= 1 || this.endless)) {
+            type = 'diya';
+          } else if (r < 0.36) {
+            type = 'sugarcane';
+          } else if (r < 0.68) {
+            type = 'marigold';
+          } else {
+            type = 'laddu';
+          }
+        }
+      }
+
+      const pad = 42;
+      let tx = fx != null ? fx : rand(this.bounds.left + pad, this.bounds.right - pad);
+      let ty = fy != null ? fy : rand(this.bounds.top + 30, this.bounds.bottom - 38);
+
+      // Avoid spawning right on top of the player kite or inside buntings
+      if (fx == null) {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const nearPlayer = Math.hypot(tx - this.kite.x, ty - this.kite.y) < 100;
+          if (!nearPlayer) break;
+          tx = rand(this.bounds.left + pad, this.bounds.right - pad);
+          ty = rand(this.bounds.top + 30, this.bounds.bottom - 38);
+        }
+      }
+
+      const maxLife = type === 'diya' || type === 'firki' ? 8.5 : 10.5;
+      this.tokens.push({
+        type,
+        x: clamp(tx, this.bounds.left + 26, this.bounds.right - 26),
+        y: clamp(ty, this.bounds.top + 26, this.bounds.bottom - 32),
+        phase: rand(0, Math.PI * 2),
+        life: maxLife,
+        maxLife
+      });
+
+      // Keep sky uncluttered
+      if (this.tokens.length > (st.num >= 4 ? 7 : 6)) {
+        this.tokens.shift();
+      }
+    }
+
+    _spawnRival() {
+      const fromLeft = Math.random() < 0.5;
+      const st = this.getCurrentStage();
+      const speed = rand(115, 165) + Math.min(85, this.stageIdx * 16 + (this.endless ? 18 : 0));
+      const palette = Sky.RIVAL_PALETTES[Math.floor(Math.random() * Sky.RIVAL_PALETTES.length)];
+      const y = rand(this.bounds.top + 28, this.bounds.bottom - 36);
+      this.rivals.push({
+        x: fromLeft ? -58 : this.worldW + 58,
+        y,
+        baseY: y,
+        vx: fromLeft ? speed : -speed,
+        amp: st.num >= 3 ? rand(26, 62) : rand(8, 22),
+        freq: rand(1.6, 2.8),
+        size: rand(21, 26),
+        radius: 17,
+        phase: rand(0, Math.PI * 2),
+        palette
+      });
+    }
+
+    _spawnBirdFlock() {
+      const fromLeft = Math.random() < 0.5;
+      const speed = rand(150, 215) + this.stageIdx * 14;
+      const count = this.stageIdx >= 2 || this.endless ? (Math.random() < 0.5 ? 2 : 3) : (Math.random() < 0.4 ? 2 : 1);
+      const baseY = rand(this.bounds.top + 26, this.bounds.bottom - 70);
+      for (let i = 0; i < count; i++) {
+        this.birds.push({
+          x: fromLeft ? -45 - i * 44 : this.worldW + 45 + i * 44,
+          y: clamp(baseY + (i % 2 === 0 ? -1 : 1) * i * 24, this.bounds.top + 22, this.bounds.bottom - 40),
+          vx: fromLeft ? speed : -speed,
+          phase: rand(0, Math.PI * 2),
+          radius: 13
+        });
+      }
+    }
+
+    _spawnSquall() {
+      if (this.squalls.length >= 1) return;
+      const bandH = Math.min(110, (this.bounds.bottom - this.bounds.top) * 0.28);
+      const y = rand(this.bounds.top + 12, this.bounds.bottom - bandH - 12);
+      const dir = this.wind.vx >= 0 ? 1 : -1;
+      this.squalls.push({
+        x: this.bounds.left - 18,
+        y,
+        w: this.bounds.right - this.bounds.left + 36,
+        h: bandH,
+        dir,
+        state: 'telegraph',
+        timer: 1.55
+      });
+      Sky.audio.playGustAlert();
+      this._showToast('WIND SQUALL INCOMING!', 'toast-wind', 1.6);
+    }
+
+    _spawnLantern() {
+      const colors = ['#e03e52', '#ff7b00', '#ffb703', '#c83e87'];
+      this.lanterns.push({
+        x: rand(this.bounds.left + 40, this.bounds.right - 40),
+        y: this.groundY + 28,
+        vy: -rand(52, 82) - Math.min(28, this.stageIdx * 4),
+        phase: rand(0, Math.PI * 2),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        radius: 16
+      });
+    }
+
+    _spawnFirework() {
+      const colors = ['#ffd166', '#ff5e78', '#5ce1ee', '#a8e063', '#ff9914'];
+      const fx = rand(this.worldW * 0.14, this.worldW * 0.86);
+      const fy = rand(70, this.groundY * 0.48);
+      const sparks = [];
+      for (let i = 0; i < 18; i++) {
+        const ang = (i / 18) * Math.PI * 2;
+        const spd = rand(45, 95);
+        sparks.push({
+          x: fx, y: fy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: rand(0.9, 1.4),
+          maxLife: 1.4
+        });
+      }
+      this.fireworks.push({ color: colors[Math.floor(Math.random() * colors.length)], sparks });
+    }
+
+    _applyMissionReward(mission) {
+      if (!mission) return;
+      this.score += mission.rewardPoints;
+      if (!this.endless) {
+        this.stageScore += mission.rewardPoints;
+      }
+      this._recordHighScore(false);
+
+      if (mission.tensionDelta) {
+        this.kite.tension = clamp(this.kite.tension + mission.tensionDelta, 0, P.TENSION_SNAP);
+      }
+      if (mission.timeBonus && !this.endless) {
+        this.timer += mission.timeBonus;
+        this._addPopup(this.kite.x, this.kite.y - 44, `+${mission.timeBonus}s`, '#8fffa6', 19);
+      }
+      if (mission.shieldSeconds) {
+        this.kite.shieldTimer = Math.max(this.kite.shieldTimer, mission.shieldSeconds);
+      }
+      if (mission.extraLife) {
+        if (this.lives < P.MAX_LIVES) {
+          this.lives += 1;
+          this._renderLives();
+        } else {
+          this.score += 100;
+          this._recordHighScore(false);
+        }
+      }
+
+      this.mugguRings = [];
+      Sky.audio.playMissionComplete();
+      this._addParticles(this.kite.x, this.kite.y, 22, ['#ffd166', '#26a66b', '#5ce1ee', '#ff9914'], 'petal', 210);
+      this._addPopup(this.kite.x, this.kite.y - 26, `+${mission.rewardPoints} MISSION!`, '#ffd166', 23);
+      this._showMissionToast(mission);
+      this.missions.ensureActive(this.getCurrentStage().num);
+    }
+
+    _handleHazardHit(reasonText) {
+      if (this.kite.invuln > 0 || this.kite.snapped) return;
+
+      if (this.kite.shieldTimer > 0) {
+        this.kite.shieldTimer = 0;
+        this.kite.invuln = 0.85;
+        this.kite.tension = Math.max(12, this.kite.tension - 20);
+        Sky.audio.playShieldBreak();
+        this._addParticles(this.kite.x, this.kite.y, 16, ['#0fa3b1', '#fff3b0', '#5ce1ee'], 'ring', 160);
+        this._addPopup(this.kite.x, this.kite.y - 26, 'SHIELD SAVED!', '#5ce1ee', 20);
+        this._showToast('CALM SHIELD ABSORBED HIT', 'toast-good', 1.4);
+        return;
+      }
+
+      this.lives -= 1;
+      const missionNote = this.missions.onLifeLost('hazard');
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.hitstop = 0.085;
+      this.shakeMag = 11;
+      this.kite.invuln = P.INVULN_DURATION;
+      this.kite.tension = Math.max(18, Math.min(34, this.kite.tension * 0.45));
+      Sky.audio.playHit();
+      this._addParticles(this.kite.x, this.kite.y, 18, ['#fffaf0', '#ff5e78', '#ffd166'], 'petal', 190);
+      this._addPopup(this.kite.x, this.kite.y - 26, '-1 LIFE', '#ff6b7d', 22);
+      this._showToast(missionNote || reasonText || 'OUCH! KEEP STEADY!', '', 1.6);
+      this._renderLives();
+
+      if (this.lives <= 0) {
+        this._triggerGameOver('Out of Lives', 'The festival sky got fierce—try reading the wind and dodging early!');
+      }
+    }
+
+    _advanceStage() {
+      const prev = this.getCurrentStage();
+      const championDone = this.missions.onStageCleared(this.lives, this.kite.tension);
+      if (championDone) {
+        this._applyMissionReward(championDone);
+      }
+
+      const timeBonus = Math.round(Math.max(0, this.timer) * 5);
+      const calmBonus = this.kite.tension < 55 ? 50 : 20;
+      this.lastStageBonus = timeBonus + calmBonus;
+      this.score += this.lastStageBonus;
+
+      this._recordHighScore(false);
+
+      this._addParticles(this.kite.x, this.kite.y, 26, ['#ffd166', '#ff9914', '#ff5e78', '#5ce1ee'], 'petal', 240);
+
+      if (this.stageIdx + 1 < Sky.STAGES.length) {
+        Sky.audio.playStageClear();
+        this.stageIdx += 1;
+        const next = Sky.STAGES[this.stageIdx];
+        this.stageFrom = prev;
+        this.stageTo = next;
+        this.stageBlend = 0;
+        this.stageScore = 0;
+        this.timer = next.duration;
+        this.buntings = Sky.entities.createBuntings(this.bounds, next.buntingCount);
+        this.squalls = [];
+        this.kite.tension = Math.min(this.kite.tension, 30);
+        this.kite.invuln = Math.max(this.kite.invuln, 1.4);
+        this.stageClearPause = 1.1;
+        this.missions.ensureActive(next.num);
+        if (next.num >= 3 && this.missions.active && this.missions.active.id === 'wind_survivor') {
+          this.squallSpawn = Math.min(this.squallSpawn, 2.5);
+        }
+        this._showStageBanner(
+          `STAGE ${prev.num} CLEAR · +${this.lastStageBonus} BONUS`,
+          `Stage ${next.num}: ${next.title}`,
+          next.tip,
+          next.challenge,
+          3.2
+        );
+      } else {
+        // Memorable Final Festival Celebration -> leads directly into Aakash Utsav!
+        this.endless = true;
+        this.stageFrom = prev;
+        this.stageTo = Sky.ENDLESS_STAGE;
+        this.stageBlend = 0;
+        this.stageScore = 0;
+        this.timer = 0;
+        this.endlessMilestoneNext = Sky.ENDLESS_STAGE.milestone;
+        this.buntings = Sky.entities.createBuntings(this.bounds, Sky.ENDLESS_STAGE.buntingCount);
+        this.squalls = [];
+        this.kite.tension = Math.min(this.kite.tension, 28);
+        this.kite.invuln = Math.max(this.kite.invuln, 2.0);
+        this.mode = 'celebration';
+
+        clearTimeout(this._bannerTimeout);
+        clearTimeout(this._toastTimeout);
+        clearTimeout(this._missionToastTimeout);
+        this._ui['stage-banner'].classList.add('hidden');
+        this._ui['mission-toast'].classList.add('hidden');
+        this._ui['alert-toast'].classList.add('hidden');
+        this._ui['hud'].classList.add('hidden');
+        this._ui['tension-vignette'].style.opacity = '0';
+
+        // Launch celebratory burst of dusk fireworks right away!
+        for (let i = 0; i < 4; i++) this._spawnFirework();
+        Sky.audio.updateAmbience(false, 0, 0);
+        Sky.audio.playGrandCelebration();
+        Sky.audio.playMusic('celebration', true);
+
+        this._ui['celeb-score'].textContent = this.score.toLocaleString();
+        this._ui['celeb-best'].textContent = this.highScore.toLocaleString();
+        this._ui['celeb-bonus'].textContent = `+${this._totalMissionBonus()}`;
+        if (this._ui['celeb-rank']) this._ui['celeb-rank'].textContent = this._computeRank();
+        if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
+        this._renderMissionsList(this._ui['celeb-missions-list'], this._ui['celeb-mission-count']);
+        this._ui['screen-celebration'].classList.remove('hidden');
+      }
+    }
+
+    _loop(ts) {
+      const rawDt = (ts - this.lastFrameTs) / 1000;
+      this.lastFrameTs = ts;
+      const dt = clamp(Number.isFinite(rawDt) ? rawDt : 0.016, 0.001, P.FIXED_MAX_DT);
+
+      this._update(dt);
+      this._render();
+
+      this.rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+    }
+
+    _update(dt) {
+      this.time += dt;
+
+      if (this.resetArmed) {
+        this.resetTimer -= dt;
+        if (this.resetTimer <= 0) {
+          this.resetArmed = false;
+          this._ui['btn-reset-best'].textContent = 'Reset Best Score';
+          this._ui['btn-settings-reset'].textContent = 'Reset Best Score';
+        }
+      }
+
+      if (this.mode === 'paused') return;
+
+      // Ambient clouds, distant kites & petals always animate smoothly
+      this._updateAmbient(dt);
+
+      if (this.mode === 'start') {
+        this.wind.update(dt, Sky.STAGES[0], this.time);
+        this.kite.updateDemo(dt, this.bounds, this.wind, this.time);
+        Sky.audio.updateAmbience(false, 0, 0);
+        return;
+      }
+
+      if (this.mode === 'celebration') {
+        // Twilight sky fades in with lively fireworks & gentle celebration kite glide behind overlay!
+        if (this.stageBlend < 1) {
+          this.stageBlend = Math.min(1, this.stageBlend + dt * 0.55);
+        }
+        this.wind.update(dt, Sky.ENDLESS_STAGE, this.time);
+        this.kite.updateDemo(dt, this.bounds, this.wind, this.time);
+        this.fireworkSpawn -= dt;
+        if (this.fireworkSpawn <= 0) {
+          this._spawnFirework();
+          this.fireworkSpawn = rand(0.65, 1.35);
+        }
+        this._updateParticlesAndPopups(dt);
+        return;
+      }
+
+      if (this.mode === 'gameover') {
+        this._updateParticlesAndPopups(dt);
+        return;
+      }
+
+      // Smooth sky cross-fade between stages
+      if (this.stageBlend < 1) {
+        this.stageBlend = Math.min(1, this.stageBlend + dt * 0.45);
+      }
+
+      // Shake & snap flash decay
+      this.shakeMag = Math.max(0, this.shakeMag - dt * 28);
+      this.snapFlash = Math.max(0, this.snapFlash - dt * 2.8);
+
+      // Brief impact hitstop freeze
+      if (this.hitstop > 0) {
+        this.hitstop -= dt;
+        this._updateParticlesAndPopups(dt * 0.45);
+        return;
+      }
+
+      const stage = this.getCurrentStage();
+      this.timeFlown += dt;
+
+      // Timer update
+      if (this.endless) {
+        this.timer += dt;
+      } else if (this.stageClearPause <= 0 && !this.kite.snapped) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.timer = 0;
+          this._triggerGameOver("Time's Up!", `You reached Stage ${stage.num} with ${this.stageScore} / ${stage.target} pts.`);
+          return;
+        }
+      }
+
+      if (this.stageClearPause > 0) {
+        this.stageClearPause -= dt;
+      }
+
+      // Combo decay
+      if (this.combo > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) {
+          this.combo = 0;
+        }
+      }
+
+      // Wind update
+      const gustWarning = this.wind.update(dt, stage, this.time);
+      if (gustWarning) {
+        Sky.audio.playGustAlert();
+        this._showToast(`STRONG ${this.wind.getCardinal()} GUST!`, 'toast-wind', 1.4);
+      }
+
+      // Check if player kite is inside active wind squall
+      let inSquall = false;
+      for (const sq of this.squalls) {
+        if (sq.state === 'active') {
+          if (
+            this.kite.x > sq.x && this.kite.x < sq.x + sq.w &&
+            this.kite.y > sq.y && this.kite.y < sq.y + sq.h
+          ) {
+            inSquall = true;
+            this.kite.vx += sq.dir * 320 * dt;
+          }
+        }
+      }
+
+      // Player kite physics & string tension
+      const input = this._readInput();
+      if (this.tutorialActive) {
+        if (this.tutorialStep === 0 && Math.hypot(input.x, input.y) > 0.25) {
+          this.tutorialProgress += dt;
+          if (this.tutorialProgress >= 0.25) {
+            this.tutorialStep = 1;
+            this.tutorialProgress = 0;
+            this._syncTutorialUI();
+          }
+        } else if (this.tutorialStep === 1 && input.slack) {
+          this.tutorialProgress += dt;
+          if (this.tutorialProgress >= 0.22) {
+            this.tutorialStep = 2;
+            this.tutorialProgress = 0;
+            this._syncTutorialUI();
+          }
+        }
+      }
+      const kiteRes = this.kite.update(
+        dt, input, this.wind, this.bounds, this.anchor, inSquall,
+        (intensity) => Sky.audio.playStringTwang(intensity)
+      );
+
+      if (kiteRes.snappedNow) {
+        this.lives -= 1;
+        this.missions.onLifeLost('snap');
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.shakeMag = 14;
+        this.snapFlash = 1.0;
+        this.kiteTrail = [];
+        Sky.audio.playSnap();
+        this._addParticles(this.kite.x, this.kite.y, 20, ['#fff3cf', '#ff5e78', '#ffd166'], 'square', 220);
+        this._showToast('STRING SNAPPED! HOLD SPACE FOR SLACK', '', 2.1);
+        this._renderLives();
+        if (this.lives <= 0) {
+          this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
+          return;
+        }
+      } else if (kiteRes.finishedSnap) {
+        this.kite.respawn(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.48);
+        this.kiteTrail = [];
+        this._addParticles(this.kite.x, this.kite.y, 14, ['#fff7e6', '#ffd166'], 'ring', 130);
+      }
+
+      // Smooth motion trail when flying briskly
+      if (!this.kite.snapped && Math.hypot(this.kite.vx, this.kite.vy) > 120) {
+        this.kiteTrail.push({ x: this.kite.x, y: this.kite.y });
+        if (this.kiteTrail.length > 10) this.kiteTrail.shift();
+      } else if (this.kiteTrail.length > 0) {
+        this.kiteTrail.shift();
+      }
+
+      // High-tension sparks right along the taut kite string
+      if (!this.kite.snapped && this.kite.tension > 74 && Math.random() < dt * 16) {
+        const ratio = rand(0.25, 0.85);
+        this.particles.push({
+          x: lerp(this.anchor.x, this.kite.x, ratio),
+          y: lerp(this.anchor.y, this.kite.y, ratio),
+          vx: rand(-55, 55),
+          vy: rand(-55, 25),
+          size: rand(2.5, 4.5),
+          color: this.kite.tension > 88 ? '#ff2a4b' : '#ffb703',
+          shape: 'square',
+          rot: 0,
+          rotSpeed: 6,
+          life: 0.25,
+          maxLife: 0.25
+        });
+      }
+
+      // Ambient sound engine update
+      Sky.audio.updateAmbience(true, this.wind.power, this.kite.tension);
+
+      // Spawners
+      this.tokenSpawn -= dt;
+      if (this.tokenSpawn <= 0) {
+        this._spawnToken();
+        this.tokenSpawn = stage.tokenInterval * rand(0.85, 1.15);
+      }
+
+      if (this.stageClearPause <= 0) {
+        this.rivalSpawn -= dt;
+        if (this.rivalSpawn <= 0 && this.rivals.length < 4) {
+          this._spawnRival();
+          this.rivalSpawn = stage.rivalInterval * rand(0.82, 1.18);
+        }
+
+        this.birdSpawn -= dt;
+        if (this.birdSpawn <= 0 && this.birds.length < 6) {
+          this._spawnBirdFlock();
+          this.birdSpawn = stage.birdInterval * rand(0.85, 1.2);
+        }
+
+        if (stage.squallInterval > 0) {
+          this.squallSpawn -= dt;
+          if (this.squallSpawn <= 0) {
+            this._spawnSquall();
+            this.squallSpawn = stage.squallInterval * rand(0.85, 1.2);
+          }
+        }
+
+        if (stage.lanternInterval > 0) {
+          this.lanternSpawn -= dt;
+          if (this.lanternSpawn <= 0 && this.lanterns.length < 5) {
+            this._spawnLantern();
+            this.lanternSpawn = stage.lanternInterval * rand(0.82, 1.18);
+          }
+        }
+      }
+
+      // Celebratory twilight fireworks
+      if (stage.nightAmount >= 0.6) {
+        this.fireworkSpawn -= dt;
+        if (this.fireworkSpawn <= 0) {
+          this._spawnFirework();
+          this.fireworkSpawn = rand(1.8, 3.8);
+        }
+      }
+
+      // Update tokens & pickup collision
+      for (let i = this.tokens.length - 1; i >= 0; i--) {
+        const tok = this.tokens[i];
+        tok.life -= dt;
+        const dx = this.kite.x - tok.x;
+        const dy = this.kite.y - tok.y;
+        const dist = Math.hypot(dx, dy);
+
+        // Gentle magnetic pull when kite gets close
+        if (!this.kite.snapped && dist < P.MAGNET_RADIUS && dist > 1) {
+          tok.x += (dx / dist) * 210 * dt;
+          tok.y += (dy / dist) * 210 * dt;
+        }
+
+        const def = Sky.TOKENS[tok.type];
+        if (!this.kite.snapped && dist < def.radius + P.KITE_RADIUS + P.TOKEN_PICK_BONUS) {
+          this._collectToken(tok, def);
+          this.tokens.splice(i, 1);
+          continue;
+        }
+        if (tok.life <= 0) {
+          this.tokens.splice(i, 1);
+        }
+      }
+
+      // Update wind squalls & Wind Survivor mission state
+      let anySquallActive = false;
+      for (let i = this.squalls.length - 1; i >= 0; i--) {
+        const sq = this.squalls[i];
+        sq.timer -= dt;
+        if (sq.state === 'telegraph' && sq.timer <= 0) {
+          sq.state = 'active';
+          sq.timer = 3.2;
+        } else if (sq.state === 'active' && sq.timer <= 0) {
+          this.squalls.splice(i, 1);
+          continue;
+        }
+        if (sq.state === 'active') anySquallActive = true;
+      }
+      const squallDone = this.missions.onSquallState(anySquallActive);
+      if (squallDone) {
+        this._applyMissionReward(squallDone);
+      }
+
+      // Bonus mission timer / continuous tension check & Muggu Ring spawning
+      const missionTick = this.missions.update(dt, stage.num, this.kite.tension, this.kite.snapped);
+      if (missionTick) {
+        if (missionTick.resetNotice) {
+          this._showToast(missionTick.resetNotice, '', 2.0);
+        } else if (missionTick.rewardPoints) {
+          this._applyMissionReward(missionTick);
+        }
+      }
+      if (stage.num >= 3 && this.missions.active && this.missions.active.id === 'wind_survivor' && !this.squalls.length) {
+        this.squallSpawn = Math.min(this.squallSpawn, 2.8);
+      }
+      if (this.missions.active && this.missions.active.id === 'muggu_master') {
+        if (this.mugguRings.length < 1) {
+          this.mugguRings.push(Sky.entities.createMugguRing(this.bounds, this.mugguRings));
+        }
+        for (let i = this.mugguRings.length - 1; i >= 0; i--) {
+          const ring = this.mugguRings[i];
+          if (!this.kite.snapped && Math.hypot(this.kite.x - ring.x, this.kite.y - ring.y) < ring.radius + 14) {
+            this.mugguRings.splice(i, 1);
+            this._addParticles(ring.x, ring.y, 14, ['#ffd166', '#ff9914', '#e03e52'], 'ring', 140);
+            const ringDone = this.missions.onRingPassed();
+            Sky.audio.playRingPass(this.missions.progress || 4);
+            this._addPopup(ring.x, ring.y - 18, ringDone ? 'MUGGU MASTER!' : 'RING!', '#ffd166', 20);
+            if (ringDone) {
+              this._applyMissionReward(ringDone);
+            } else {
+              this.mugguRings.push(Sky.entities.createMugguRing(this.bounds, this.mugguRings));
+            }
+          }
+        }
+      } else if (this.mugguRings.length > 0) {
+        this.mugguRings = [];
+      }
+
+      // Update rival kites & collisions
+      for (let i = this.rivals.length - 1; i >= 0; i--) {
+        const rk = this.rivals[i];
+        rk.x += rk.vx * dt;
+        rk.y = clamp(rk.baseY + Math.sin(this.time * rk.freq + rk.phase) * rk.amp, this.bounds.top + 18, this.bounds.bottom - 18);
+        if (!this.kite.snapped && Math.hypot(this.kite.x - rk.x, this.kite.y - rk.y) < rk.radius + P.KITE_RADIUS - 4) {
+          this._handleHazardHit('TANGLED WITH RIVAL KITE!');
+        }
+        if (rk.x < -120 || rk.x > this.worldW + 120) {
+          this.rivals.splice(i, 1);
+        }
+      }
+
+      // Update bird flocks & collisions
+      for (let i = this.birds.length - 1; i >= 0; i--) {
+        const b = this.birds[i];
+        b.x += b.vx * dt;
+        b.y += Math.sin(this.time * 6 + b.phase) * 26 * dt;
+        if (!this.kite.snapped && Math.hypot(this.kite.x - b.x, this.kite.y - b.y) < b.radius + P.KITE_RADIUS - 5) {
+          this._handleHazardHit('WATCH OUT FOR DOVES!');
+        }
+        if (b.x < -120 || b.x > this.worldW + 120) {
+          this.birds.splice(i, 1);
+        }
+      }
+
+      // Update sky lanterns & collisions
+      for (let i = this.lanterns.length - 1; i >= 0; i--) {
+        const l = this.lanterns[i];
+        l.y += l.vy * dt;
+        l.x += this.wind.vx * 42 * dt;
+        if (!this.kite.snapped && Math.hypot(this.kite.x - l.x, this.kite.y - l.y) < l.radius + P.KITE_RADIUS - 4) {
+          this._handleHazardHit('BURNED BY SKY LANTERN!');
+        }
+        if (l.y < -60) {
+          this.lanterns.splice(i, 1);
+        }
+      }
+
+      // Update bunting obstacle collisions (along arc sample points)
+      if (!this.kite.snapped && this.buntings.length > 0) {
+        for (const b of this.buntings) {
+          for (let s = 1; s <= 7; s++) {
+            const pt = Sky.entities.getBuntingPoint(b, s / 8, this.time);
+            if (Math.hypot(this.kite.x - pt.x, this.kite.y - pt.y) < b.radius + P.KITE_RADIUS - 6) {
+              this._handleHazardHit('CAUGHT IN BUNTING GARLAND!');
+              break;
+            }
+          }
+        }
+      }
+
+      this._updateParticlesAndPopups(dt);
+
+      // Check stage completion / endless milestone
+      if (!this.endless && this.stageScore >= stage.target && this.stageClearPause <= 0) {
+        this._advanceStage();
+      } else if (this.endless && this.stageScore >= this.endlessMilestoneNext) {
+        const champDone = this.missions.onStageCleared(this.lives, this.kite.tension);
+        if (champDone) {
+          this._applyMissionReward(champDone);
+        }
+        this.endlessMilestoneNext += Sky.ENDLESS_STAGE.milestone;
+        this.score += 100;
+        this._recordHighScore(false);
+        Sky.audio.playStageClear();
+        this._showToast('FESTIVAL MILESTONE! +100 BONUS', 'toast-good', 2.1);
+        this._spawnFirework();
+      }
+
+      this._updateHUD();
+    }
+
+    _recordHighScore(announce) {
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        Sky.Storage.setHighScore(this.highScore);
+      }
+      if (!this.beatBestThisRun && this.runStartBest > 0 && this.score > this.runStartBest) {
+        this.beatBestThisRun = true;
+        if (announce) {
+          this._showToast('NEW HIGH SCORE!', 'toast-good', 1.8);
+        }
+      } else if (!this.beatBestThisRun && this.runStartBest === 0 && this.score > 0) {
+        this.beatBestThisRun = true;
+      }
+    }
+
+    _collectToken(tok, def) {
+      this.tokensCollected += 1;
+      this.combo = this.comboTimer > 0 ? Math.min(P.MAX_COMBO, this.combo + 1) : 1;
+      this.comboTimer = P.COMBO_WINDOW;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+
+      const gained = def.points * this.combo;
+      this.score += gained;
+      this.stageScore += gained;
+
+      this._recordHighScore(true);
+
+      if (def.tensionDelta) {
+        this.kite.tension = clamp(this.kite.tension + def.tensionDelta, 0, P.TENSION_SNAP);
+      }
+      if (def.timeDelta && !this.endless) {
+        this.timer += def.timeDelta;
+        this._addPopup(tok.x, tok.y - 36, `+${def.timeDelta}s`, '#8fffa6', 18);
+      }
+      if (def.shield) {
+        this.kite.shieldTimer = Math.max(this.kite.shieldTimer, def.shield);
+        this._showToast('CALM BREEZE SHIELD ACTIVE!', 'toast-good', 1.5);
+      }
+      if (def.extraLife) {
+        if (this.lives < P.MAX_LIVES) {
+          this.lives += 1;
+          this._renderLives();
+          this._addPopup(tok.x, tok.y - 38, '+1 LIFE!', '#ff9aa2', 20);
+          this._showToast('EXTRA LIFE COLLECTED!', 'toast-good', 1.5);
+        } else {
+          this._addPopup(tok.x, tok.y - 38, 'MAX LIVES!', '#ffd166', 18);
+        }
+      }
+
+      Sky.audio.playCollect(this.combo, tok.type);
+      this._addParticles(tok.x, tok.y, 12, [def.color, '#fff5dc', '#ffd166'], 'petal', 155);
+      this._addPopup(
+        tok.x, tok.y - 10,
+        this.combo >= 2 ? `+${gained} x${this.combo}!` : `+${gained}`,
+        this.combo >= 3 ? '#ffd166' : '#fff8e1',
+        this.combo >= 3 ? 25 : 21
+      );
+
+      const mDone = this.missions.onTokenCollected(tok.type);
+      if (mDone) {
+        this._applyMissionReward(mDone);
+      }
+      if (this.tutorialActive && this.tutorialStep === 2) {
+        this._finishTutorial();
+        this._showToast('GUIDE COMPLETE — ENJOY THE SKIES!', 'toast-good', 1.6);
+      }
+    }
+
+    _updateAmbient(dt) {
+      const wx = this.wind.vx;
+      const wy = this.wind.vy;
+      for (const c of this.clouds) {
+        c.x += (16 + wx * 42) * c.speedMul * dt;
+        if (c.x > this.worldW + 100) c.x = -100;
+        if (c.x < -100) c.x = this.worldW + 100;
+      }
+      for (const k of this.ambientKites) {
+        k.x += (k.speed + wx * 18) * dt;
+        if (k.x > this.worldW + 40) k.x = -40;
+        if (k.x < -40) k.x = this.worldW + 40;
+      }
+      for (const p of this.petals) {
+        p.x += (wx * 120 + p.drift) * p.speedMul * dt;
+        p.y += (wy * 40 + 36) * p.speedMul * dt;
+        p.rot += p.rotSpeed * dt;
+        if (p.x > this.worldW + 20) p.x = -20;
+        if (p.x < -20) p.x = this.worldW + 20;
+        if (p.y > this.groundY + 12) {
+          p.y = -12;
+          p.x = rand(0, this.worldW);
+        }
+      }
+      for (let i = this.fireworks.length - 1; i >= 0; i--) {
+        const fw = this.fireworks[i];
+        let alive = false;
+        for (const s of fw.sparks) {
+          s.life -= dt;
+          if (s.life > 0) {
+            alive = true;
+            s.vy += 40 * dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+          }
+        }
+        if (!alive) this.fireworks.splice(i, 1);
+      }
+    }
+
+    _updateParticlesAndPopups(dt) {
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        p.vy += 120 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.rotSpeed * dt;
+      }
+      for (let i = this.popups.length - 1; i >= 0; i--) {
+        const pop = this.popups[i];
+        pop.life -= dt;
+        if (pop.life <= 0) {
+          this.popups.splice(i, 1);
+          continue;
+        }
+        pop.y += pop.vy * dt;
+        pop.vy *= 0.94;
+      }
+    }
+
+    _updateHUD() {
+      const stage = this.getCurrentStage();
+      const scoreEl = this._ui['hud-score'];
+      scoreEl.textContent = this.score.toLocaleString();
+      if (this.score > this._lastScoreShown) {
+        this._lastScoreShown = this.score;
+        scoreEl.classList.remove('score-pop');
+        if (scoreEl.offsetWidth >= 0) scoreEl.classList.add('score-pop');
+      }
+      this._ui['hud-best'].textContent = this.highScore.toLocaleString();
+
+      const comboEl = this._ui['hud-combo'];
+      if (this.combo >= 2 && this.comboTimer > 0) {
+        comboEl.textContent = `x${this.combo}`;
+        comboEl.classList.remove('hidden');
+      } else {
+        comboEl.classList.add('hidden');
+      }
+
+      if (this.endless) {
+        this._ui['hud-stage-num'].textContent = 'ENDLESS';
+        this._ui['hud-stage-name'].textContent = stage.code;
+        this._ui['hud-goal-label'].textContent = 'NEXT BONUS';
+        this._ui['hud-goal-text'].textContent = `${this.stageScore} / ${this.endlessMilestoneNext}`;
+        const prevM = this.endlessMilestoneNext - stage.milestone;
+        const pct = clamp(((this.stageScore - prevM) / stage.milestone) * 100, 0, 100);
+        this._ui['hud-goal-fill'].style.width = `${pct}%`;
+        this._ui['hud-timer'].textContent = formatTime(this.timer);
+        this._ui['hud-timer-pill'].classList.remove('urgent');
+      } else {
+        this._ui['hud-stage-num'].textContent = `STAGE ${stage.num}`;
+        this._ui['hud-stage-name'].textContent = stage.code;
+        this._ui['hud-goal-label'].textContent = 'GOAL';
+        this._ui['hud-goal-text'].textContent = `${this.stageScore} / ${stage.target}`;
+        const goalPct = clamp((this.stageScore / stage.target) * 100, 0, 100);
+        this._ui['hud-goal-fill'].style.width = `${goalPct}%`;
+        this._ui['hud-goal-fill'].classList.toggle('near-done', goalPct >= 80);
+        this._ui['hud-timer'].textContent = formatTime(this.timer);
+        this._ui['hud-timer-pill'].classList.toggle('urgent', this.timer <= 10);
+      }
+
+      // Wind compass
+      const deg = (this.wind.angle * 180) / Math.PI + 90;
+      const arrowPath = this._ui['wind-arrow'].querySelector('path');
+      if (arrowPath) arrowPath.style.transform = `rotate(${deg}deg)`;
+      this._ui['hud-wind-dir'].textContent = this.wind.getCardinal();
+      this._ui['hud-wind-label'].textContent = this.wind.getStrengthLabel();
+      this._ui['hud-wind-fill'].style.width = `${clamp(this.wind.power * 100, 8, 100)}%`;
+
+      // String tension bar, brass marker needle & edge vignette
+      const tPct = Math.round(this.kite.tension);
+      this._ui['hud-tension-pct'].textContent = `${tPct}%`;
+      const fill = this._ui['hud-tension-fill'];
+      fill.style.width = `${tPct}%`;
+      if (this._ui['hud-tension-needle']) {
+        this._ui['hud-tension-needle'].style.left = `${tPct}%`;
+      }
+      if (this.kite.isSlack) {
+        fill.style.background = 'linear-gradient(90deg, #0fa3b1, #5ce1ee)';
+      } else if (tPct >= 75) {
+        fill.style.background = 'linear-gradient(90deg, #ff7b00, #ff2a4b)';
+      } else if (tPct >= 52) {
+        fill.style.background = 'linear-gradient(90deg, #ffc43d, #ff7b00)';
+      } else {
+        fill.style.background = 'linear-gradient(90deg, #26a66b, #ffc43d)';
+      }
+
+      const stateEl = this._ui['hud-tension-state'];
+      this._tensionDock.classList.toggle('slack-on', Boolean(this.kite.isSlack));
+      if (this.kite.isSlack) {
+        stateEl.textContent = 'SLACK';
+        stateEl.className = 'tension-state slack';
+        this._tensionDock.classList.remove('danger');
+      } else if (tPct >= 75) {
+        stateEl.textContent = 'DANGER!';
+        stateEl.className = 'tension-state danger';
+        this._tensionDock.classList.add('danger');
+      } else if (tPct >= 52) {
+        stateEl.textContent = 'TAUT';
+        stateEl.className = 'tension-state warm';
+        this._tensionDock.classList.remove('danger');
+      } else {
+        stateEl.textContent = 'STEADY';
+        stateEl.className = 'tension-state';
+        this._tensionDock.classList.remove('danger');
+      }
+
+      this._ui['hud-shield-pill'].classList.toggle('hidden', this.kite.shieldTimer <= 0);
+
+      // Mission HUD update
+      const activeM = this.missions.active;
+      const mEl = this._ui['hud-mission'];
+      if (activeM) {
+        mEl.classList.remove('hidden');
+        this._ui['hud-mission-icon'].textContent = activeM.icon || '★';
+        this._ui['hud-mission-title'].textContent = activeM.title;
+        if (this._ui['hud-mission-desc']) {
+          this._ui['hud-mission-desc'].textContent = activeM.shortDesc || activeM.desc;
+        }
+        const pct = clamp((this.missions.progress / activeM.target) * 100, 0, 100);
+        this._ui['hud-mission-fill'].style.width = `${pct}%`;
+        if (activeM.id === 'master_flyer') {
+          this._ui['hud-mission-meta'].textContent = `${this.missions.progress.toFixed(1)} / ${activeM.target}s`;
+        } else if (activeM.id === 'sweet_collector') {
+          this._ui['hud-mission-meta'].textContent = `${this.missions.progress}/${activeM.target} · ${Math.ceil(this.missions.timeLeft)}s`;
+        } else if (activeM.id === 'wind_survivor') {
+          this._ui['hud-mission-meta'].textContent = this.missions.squallActive ? 'SURVIVE!' : 'STAGE 3+';
+        } else if (activeM.id === 'festival_champion') {
+          this._ui['hud-mission-meta'].textContent = '≥2♥ · <65%';
+        } else {
+          this._ui['hud-mission-meta'].textContent = `${this.missions.progress}/${activeM.target}`;
+        }
+      } else {
+        mEl.classList.add('hidden');
+      }
+
+      const vigAlpha = tPct > 70 ? clamp(((tPct - 70) / 30) * (0.48 + Math.sin(this.time * 16) * 0.2), 0, 0.72) : 0;
+      this._ui['tension-vignette'].style.opacity = String(vigAlpha);
+    }
+
+    _render() {
+      const shakeX = this.shakeMag > 0.2 ? rand(-this.shakeMag, this.shakeMag) : 0;
+      const shakeY = this.shakeMag > 0.2 ? rand(-this.shakeMag, this.shakeMag) : 0;
+
+      this.renderer.render({
+        worldW: this.worldW,
+        worldH: this.worldH,
+        groundY: this.groundY,
+        scale: this.scale,
+        time: this.time,
+        stageFrom: this.stageFrom,
+        stageTo: this.stageTo,
+        stageBlend: this.stageBlend,
+        stageNum: this.getCurrentStage().num,
+        wind: this.wind,
+        kite: this.kite,
+        anchor: this.anchor,
+        bounds: this.bounds,
+        clouds: this.clouds,
+        ambientKites: this.ambientKites,
+        petals: this.petals,
+        mugguRings: this.mugguRings,
+        tokens: this.tokens,
+        rivals: this.rivals,
+        birds: this.birds,
+        squalls: this.squalls,
+        lanterns: this.lanterns,
+        buntings: this.buntings,
+        particles: this.particles,
+        popups: this.popups,
+        fireworks: this.fireworks,
+        kiteTrail: this.kiteTrail,
+        liveryId: this.liveryId,
+        highContrastString: this.settings.highContrastString,
+        reducedEffects: this.settings.reducedEffects,
+        shakeX,
+        shakeY,
+        snapFlash: this.snapFlash,
+        mode: this.mode
+      });
+    }
+  }
+
+  // Safe boot with visible fallback if anything unexpected occurs
+  function boot() {
+    try {
+      Sky.instance = new SankrantiGame();
+    } catch (err) {
+      console.error('Sankranti Skykeeper failed to initialize:', err);
+      const fallback = document.createElement('div');
+      fallback.className = 'noscript-msg';
+      fallback.innerHTML = '<h1>Sankranti Skykeeper</h1><p>Unable to start the game canvas. Please try a modern browser with HTML5 Canvas enabled.</p>';
+      document.body.appendChild(fallback);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})(window);

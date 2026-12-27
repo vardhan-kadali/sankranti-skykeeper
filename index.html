@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f59e0b">
+  <meta name="description" content="Sankranti Skykeeper — A stylized 2.5D browser arcade game inspired by Andhra Pradesh's Makar Sankranti. Ride changing harvest winds, complete 6 festival missions, collect tokens, and balance your kite-string tension!">
+  <title>Sankranti Skykeeper</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" role="img" aria-label="Sankranti Skykeeper interactive kite-flying canvas"></canvas>
+
+    <!-- Screen-edge tension glow -->
+    <div id="tension-vignette" aria-hidden="true"></div>
+
+    <!-- Active Gameplay HUD -->
+    <div id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-top">
+        <!-- Left Cluster: Score, Best, Combo, Lives, Stage Goal -->
+        <div class="hud-cluster hud-left">
+          <div class="hud-row">
+            <div class="pill score-pill" aria-label="Score">
+              <span class="pill-label">SCORE</span>
+              <span id="hud-score" class="pill-value">0</span>
+            </div>
+            <div class="pill best-pill" aria-label="Best Score">
+              <span class="pill-label">BEST</span>
+              <span id="hud-best" class="pill-value">0</span>
+            </div>
+            <div id="hud-combo" class="combo-badge hidden" aria-label="Combo multiplier">x2</div>
+          </div>
+          <div class="hud-row hud-row-sub">
+            <div id="hud-lives" class="lives-tray" aria-label="Lives remaining"></div>
+            <div class="stage-progress-wrap" id="stage-progress-wrap">
+              <div class="stage-progress-labels">
+                <span id="hud-goal-label">GOAL</span>
+                <span id="hud-goal-text">0 / 150</span>
+              </div>
+              <div class="stage-progress-track">
+                <div id="hud-goal-fill" class="stage-progress-fill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Cluster: Stage & Timer -->
+        <div class="hud-cluster hud-center">
+          <div class="center-top-row">
+            <div class="stage-pill">
+              <span id="hud-stage-num">STAGE 1</span>
+              <span id="hud-stage-name" class="stage-sub">BHOGI · PRABHAT</span>
+            </div>
+            <div id="hud-timer-pill" class="timer-pill" aria-label="Timer">
+              <svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true">
+                <circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/>
+                <path d="M12 9v4l2.8 2M9 2h6M12 2v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+              <span id="hud-timer">0:50</span>
+            </div>
+          </div>
+          <!-- Compact Active Bonus Mission Pill -->
+          <div id="hud-mission" class="mission-pill hidden" aria-label="Active bonus mission">
+            <span id="hud-mission-icon" class="mission-icon" aria-hidden="true">●</span>
+            <div class="mission-body">
+              <div class="mission-head">
+                <span id="hud-mission-title" class="mission-title">Sweet Collector</span>
+                <span id="hud-mission-meta" class="mission-meta">0/4 · 45s</span>
+              </div>
+              <div id="hud-mission-desc" class="mission-desc">4 Laddus</div>
+              <div class="mission-track">
+                <div id="hud-mission-fill" class="mission-fill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Cluster: Wind Compass & Controls -->
+        <div class="hud-cluster hud-right">
+          <div class="wind-card" aria-label="Wind direction and strength">
+            <div class="wind-compass">
+              <svg id="wind-arrow" viewBox="0 0 40 40" aria-hidden="true">
+                <circle cx="20" cy="20" r="18" fill="rgba(255,248,228,0.88)" stroke="#c9881d" stroke-width="2"/>
+                <line x1="20" y1="3.5" x2="20" y2="6.5" stroke="#1a2142" stroke-width="1.4" opacity="0.45"/>
+                <line x1="20" y1="33.5" x2="20" y2="36.5" stroke="#1a2142" stroke-width="1.4" opacity="0.45"/>
+                <line x1="3.5" y1="20" x2="6.5" y2="20" stroke="#1a2142" stroke-width="1.4" opacity="0.45"/>
+                <line x1="33.5" y1="20" x2="36.5" y2="20" stroke="#1a2142" stroke-width="1.4" opacity="0.45"/>
+                <path d="M20 7 L26.5 23 L20 19 L13.5 23 Z" fill="#e03e52" stroke="#1a2142" stroke-width="1.2" stroke-linejoin="round"/>
+                <circle cx="20" cy="20" r="2.4" fill="#1a2142"/>
+              </svg>
+            </div>
+            <div class="wind-info">
+              <span class="pill-label">WIND <strong id="hud-wind-dir">E</strong></span>
+              <span id="hud-wind-label" class="wind-strength">CALM</span>
+              <div class="wind-meter">
+                <div id="hud-wind-fill" class="wind-meter-fill"></div>
+              </div>
+            </div>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
+              <svg id="icon-sound-on" viewBox="0 0 24 24" class="ui-icon" aria-hidden="true">
+                <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <svg id="icon-sound-off" viewBox="0 0 24 24" class="ui-icon hidden" aria-hidden="true">
+                <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+                <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P / Esc)">
+              <svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+                <rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sleek Low-Profile Bottom Tension Gauge (leaves Chukkala Muggu & Bonfire fully clear!) -->
+      <div class="tension-dock" aria-label="Kite string tension">
+        <div class="tension-header">
+          <span class="tension-title">STRING TENSION</span>
+          <span id="hud-tension-state" class="tension-state">STEADY</span>
+          <span id="hud-tension-pct" class="tension-pct">22%</span>
+        </div>
+        <div class="tension-track">
+          <div class="tension-zones" aria-hidden="true">
+            <span class="tz-safe">SAFE 0–51%</span>
+            <span class="tz-warn">TAUT</span>
+            <span class="tz-danger">DANGER 75%+</span>
+          </div>
+          <div id="hud-tension-fill" class="tension-fill"></div>
+          <span class="tension-tick" style="left: 52%"></span>
+          <span class="tension-tick tension-tick-danger" style="left: 75%"></span>
+          <span id="hud-tension-needle" class="tension-needle" style="left: 22%"></span>
+        </div>
+        <div class="tension-hint">
+          <span class="hint-keys"><kbd>SPACE</kbd>/<kbd>SHIFT</kbd> Hold Slack · <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> Steer</span>
+          <span class="hint-touch">Hold <strong>SLACK</strong> to loosen string</span>
+          <span id="hud-shield-pill" class="shield-chip hidden">SHIELD ACTIVE</span>
+        </div>
+      </div>
+
+      <!-- Optional Non-Blocking First-Flight Guide (shown once, skippable) -->
+      <div id="flight-hint" class="flight-hint hidden" aria-live="polite">
+        <div class="flight-hint-head">
+          <span class="flight-hint-kicker">QUICK FLIGHT GUIDE</span>
+          <button id="btn-skip-hint" type="button" class="flight-skip-btn" aria-label="Skip flight guide">Skip</button>
+        </div>
+        <div id="flight-hint-step" class="flight-hint-step">1/3 · Steer with WASD / Arrows</div>
+        <div class="flight-hint-dots" aria-hidden="true">
+          <span id="fh-dot-0" class="fh-dot active"></span>
+          <span id="fh-dot-1" class="fh-dot"></span>
+          <span id="fh-dot-2" class="fh-dot"></span>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div id="touch-controls" class="touch-controls" aria-hidden="true">
+        <div id="joystick-zone" class="joystick-zone">
+          <div class="joystick-base">
+            <div class="joystick-ring"></div>
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+          <span class="touch-label">STEER</span>
+        </div>
+        <button id="slack-btn" class="slack-btn" type="button">
+          <span class="slack-icon">〰</span>
+          <span class="slack-text">SLACK</span>
+          <span class="slack-sub">HOLD</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Non-blocking Stage Banner, Mission Complete & Event Toast -->
+    <div id="stage-banner" class="stage-banner hidden" aria-live="polite">
+      <div id="stage-banner-kicker" class="banner-kicker">STAGE 1</div>
+      <div id="stage-banner-title" class="banner-title">Bhogi Dawn Terrace</div>
+      <div id="stage-banner-sub" class="banner-sub">Collect 150 pts before time runs out!</div>
+      <div id="stage-banner-challenge" class="banner-challenge hidden"></div>
+    </div>
+
+    <div id="mission-toast" class="mission-toast hidden" aria-live="polite">
+      <div class="mission-toast-kicker">MISSION COMPLETE</div>
+      <div id="mission-toast-title" class="mission-toast-title">Sweet Collector</div>
+      <div id="mission-toast-reward" class="mission-toast-reward">+120 pts · -15% tension</div>
+    </div>
+
+    <div id="alert-toast" class="alert-toast hidden" aria-live="assertive"></div>
+
+    <!-- START SCREEN -->
+    <section id="screen-start" class="overlay-screen">
+      <div class="modal-card start-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <button id="btn-start-mute" class="start-mute-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">
+          <svg id="start-sound-on" viewBox="0 0 24 24" class="ui-icon" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <svg id="start-sound-off" viewBox="0 0 24 24" class="ui-icon hidden" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+            <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 96 76" class="logo-kite">
+            <circle cx="48" cy="36" r="28" fill="#ffe7a3" opacity="0.72"/>
+            <path d="M48 6 L53 16 L63 14 L57 24 L67 30 L57 36 L63 46 L53 44 L48 54 L43 44 L33 46 L39 36 L29 30 L39 24 L33 14 L43 16 Z" fill="#ffb703" opacity="0.45"/>
+            <g transform="rotate(-12 48 34)">
+              <polygon points="48,50 40,65 48,59 56,65" fill="#e03e52" stroke="#1a2142" stroke-width="2" stroke-linejoin="round"/>
+              <polygon points="48,10 70,32 48,54 26,32" fill="#e03e52" stroke="#1a2142" stroke-width="2.4" stroke-linejoin="round"/>
+              <polygon points="48,10 70,32 48,32" fill="#ffb703"/>
+              <polygon points="48,54 26,32 48,32" fill="#ffb703"/>
+              <line x1="48" y1="10" x2="48" y2="54" stroke="#fff7e2" stroke-width="2.2"/>
+              <path d="M26,32 Q48,20 70,32" fill="none" stroke="#fff7e2" stroke-width="2.2"/>
+              <circle cx="48" cy="32" r="4.5" fill="#fff7e2" stroke="#1a2142" stroke-width="1.6"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="festival-badge">మకర సంక్రాంతి &middot; PEDDA PANDUGA</div>
+        <h1 class="game-title">
+          <span class="title-top">SANKRANTI</span>
+          <span class="title-main">SKYKEEPER</span>
+        </h1>
+        <p class="tagline">
+          Soar over Andhra village rooftops glowing with Muggu courtyards, Bhogi dawn fires, and Pongali steam. Ride the harvest winds and balance your manja!
+        </p>
+
+        <div class="best-strip">
+          <span class="best-trophy" aria-hidden="true">★</span>
+          <span>BEST SCORE</span>
+          <strong id="start-best">0</strong>
+        </div>
+
+        <div class="livery-picker" role="radiogroup" aria-label="Choose your kite">
+          <span class="picker-label">CHOOSE YOUR PATANG</span>
+          <div class="livery-options">
+            <button type="button" class="livery-btn active" data-kite="surya" role="radio" aria-checked="true">
+              <svg viewBox="0 0 40 46" class="mini-kite" aria-hidden="true">
+                <polygon points="20,30 14,42 20,38 26,42" fill="#e03e52"/>
+                <polygon points="20,4 35,19 20,34 5,19" fill="#e03e52" stroke="#1a2142" stroke-width="1.8"/>
+                <polygon points="20,4 35,19 20,19" fill="#ffb703"/>
+                <polygon points="20,34 5,19 20,19" fill="#ffb703"/>
+              </svg>
+              <span>Surya</span>
+            </button>
+            <button type="button" class="livery-btn" data-kite="mayur" role="radio" aria-checked="false">
+              <svg viewBox="0 0 40 46" class="mini-kite" aria-hidden="true">
+                <polygon points="20,30 14,42 20,38 26,42" fill="#1d3557"/>
+                <polygon points="20,4 35,19 20,34 5,19" fill="#0fa3b1" stroke="#1a2142" stroke-width="1.8"/>
+                <polygon points="20,4 35,19 20,19" fill="#a8e063"/>
+                <polygon points="20,34 5,19 20,19" fill="#ffd166"/>
+              </svg>
+              <span>Mayur</span>
+            </button>
+            <button type="button" class="livery-btn" data-kite="gulal" role="radio" aria-checked="false">
+              <svg viewBox="0 0 40 46" class="mini-kite" aria-hidden="true">
+                <polygon points="20,30 14,42 20,38 26,42" fill="#7209b7"/>
+                <polygon points="20,4 35,19 20,34 5,19" fill="#ec4899" stroke="#1a2142" stroke-width="1.8"/>
+                <polygon points="20,4 35,19 20,19" fill="#ffbe0b"/>
+                <polygon points="20,34 5,19 20,19" fill="#fb5607"/>
+              </svg>
+              <span>Gulal</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="btn-row start-actions">
+          <button id="btn-play" class="btn btn-primary" type="button">
+            <span>FLY NOW</span>
+          </button>
+          <button id="btn-howto" class="btn btn-secondary" type="button">
+            HOW TO PLAY
+          </button>
+          <button id="btn-settings" class="btn btn-secondary btn-icon-label" type="button" aria-label="Open Settings">
+            <svg viewBox="0 0 24 24" class="btn-svg" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            </svg>
+            <span>SETTINGS</span>
+          </button>
+        </div>
+
+        <div class="controls-strip">
+          <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Steer</span>
+          <span><kbd>SPACE</kbd> / <kbd>SHIFT</kbd> Give Slack</span>
+          <span><kbd>P</kbd> Pause</span>
+          <span><kbd>M</kbd> Sound</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSE SCREEN -->
+    <section id="screen-pause" class="overlay-screen hidden">
+      <div class="modal-card compact-card">
+        <div class="modal-kicker">FLIGHT PAUSED</div>
+        <h2 class="modal-title">Take a Breath</h2>
+        <div class="mini-stats">
+          <div class="mini-stat"><span>STAGE</span><strong id="pause-stage">1</strong></div>
+          <div class="mini-stat"><span>SCORE</span><strong id="pause-score">0</strong></div>
+          <div class="mini-stat"><span>TENSION</span><strong id="pause-tension">22%</strong></div>
+        </div>
+        <div class="btn-stack">
+          <button id="btn-resume" class="btn btn-primary" type="button">RESUME FLIGHT</button>
+          <button id="btn-pause-howto" class="btn btn-secondary" type="button">HOW TO PLAY</button>
+          <button id="btn-pause-settings" class="btn btn-secondary" type="button">SETTINGS</button>
+          <button id="btn-pause-restart" class="btn btn-secondary" type="button">RESTART</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINAL FESTIVAL CELEBRATION OVERLAY (Stage 5 -> Aakash Utsav) -->
+    <section id="screen-celebration" class="overlay-screen celebration-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="celeb-title">
+      <div class="modal-card celebration-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="celeb-telugu">శుభ మకర సంక్రాంతి!</div>
+        <div class="modal-kicker celeb-kicker">ALL 5 FESTIVAL STAGES CLEARED</div>
+        <h2 id="celeb-title" class="modal-title celeb-title">Happy Makar Sankranti!</h2>
+        <div id="celeb-rank" class="rank-badge">PEDDA PANDUGA CHAMPION</div>
+        <p class="modal-subtitle celeb-sub">
+          You rode every wind from Bhogi dawn to Uttarayan twilight. Now fireworks &amp; sky lanterns light up <strong>Aakash Utsav</strong>!
+        </p>
+
+        <div class="celeb-stats">
+          <div class="stat-box stat-highlight">
+            <span class="stat-label">CURRENT SCORE</span>
+            <strong id="celeb-score" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST SCORE</span>
+            <strong id="celeb-best" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">MISSION BONUS</span>
+            <strong id="celeb-bonus" class="stat-value">+0</strong>
+          </div>
+        </div>
+
+        <div class="missions-summary">
+          <div class="summary-heading">
+            <span>BONUS MISSIONS</span>
+            <strong id="celeb-mission-count">0 / 6</strong>
+          </div>
+          <div id="celeb-missions-list" class="missions-chip-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-continue-endless" class="btn btn-primary" type="button">CONTINUE: AAKASH UTSAV</button>
+          <button id="btn-celeb-menu" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+        <p class="press-hint">Press <kbd>Enter</kbd> to soar into Endless Celebration keeping your score!</p>
+      </div>
+    </section>
+
+    <!-- GAME OVER SCREEN -->
+    <section id="screen-gameover" class="overlay-screen hidden">
+      <div class="modal-card gameover-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div id="gameover-badge" class="new-best-ribbon hidden">NEW HIGH SCORE!</div>
+        <div id="gameover-kicker" class="modal-kicker">FESTIVAL ENDED</div>
+        <h2 id="gameover-title" class="modal-title">String Snapped!</h2>
+        <div id="go-rank" class="rank-badge">DAWN KITE APPRENTICE</div>
+        <p id="gameover-reason" class="modal-subtitle">Your manja couldn't take any more tension.</p>
+
+        <div class="stats-grid">
+          <div class="stat-box stat-highlight">
+            <span class="stat-label">FINAL SCORE</span>
+            <strong id="go-score" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST SCORE</span>
+            <strong id="go-best" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BONUS EARNED</span>
+            <strong id="go-bonus" class="stat-value">+0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">STAGE</span>
+            <strong id="go-stage" class="stat-value">1</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TOKENS</span>
+            <strong id="go-tokens" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">MAX COMBO</span>
+            <strong id="go-combo" class="stat-value">x1</strong>
+          </div>
+        </div>
+        <div class="go-time-line">Time flown: <strong id="go-time">0:00</strong></div>
+
+        <div class="missions-summary">
+          <div class="summary-heading">
+            <span>BONUS MISSIONS COMPLETED</span>
+            <strong id="go-mission-count">0 / 6</strong>
+          </div>
+          <div id="go-missions-list" class="missions-chip-list"></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-restart" class="btn btn-primary" type="button">PLAY AGAIN</button>
+          <button id="btn-menu" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+        <p class="press-hint">Press <kbd>Enter</kbd> to fly again instantly</p>
+      </div>
+    </section>
+
+    <!-- HOW TO PLAY MODAL -->
+    <section id="screen-howto" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+      <div class="modal-card howto-card">
+        <div class="modal-kicker">FESTIVAL GUIDE</div>
+        <h2 id="howto-title" class="modal-title">How to Play</h2>
+
+        <div class="howto-grid">
+          <div class="howto-item">
+            <div class="howto-badge badge-steer">WASD</div>
+            <div>
+              <h3>Steer &amp; Read the Wind</h3>
+              <p>Use <strong>Arrow keys / WASD</strong> (or the left thumb stick on mobile). Watch the top-right <strong>Wind Compass</strong>—winds shift direction and strength throughout each stage.</p>
+            </div>
+          </div>
+          <div class="howto-item">
+            <div class="howto-badge badge-tension">SPACE</div>
+            <div>
+              <h3>Manage String Tension</h3>
+              <p>Sharp direction reversals, strong headwinds, and wind squalls spike tension. Hold <strong>Space / Shift</strong> (or <strong>SLACK</strong> on touch) to let out line and cool tension fast. At <strong>100%</strong>, your string snaps!</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="howto-section">
+          <h3>Festival Tokens</h3>
+          <div class="token-legend">
+            <div class="legend-chip">
+              <svg viewBox="0 0 24 24" class="legend-svg" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" fill="#e8a23c" stroke="#4f280b" stroke-width="1.8"/>
+                <circle cx="9" cy="9" r="1.2" fill="#fff9e6"/>
+                <circle cx="15" cy="9.5" r="1.1" fill="#fff9e6"/>
+                <circle cx="12" cy="14" r="1.2" fill="#fff9e6"/>
+                <circle cx="8.5" cy="14.5" r="1" fill="#fff9e6"/>
+                <circle cx="15.5" cy="14" r="1" fill="#fff9e6"/>
+              </svg>
+              <span><strong>Til-Gul Laddu</strong> +10 pts &middot; -8% tension</span>
+            </div>
+            <div class="legend-chip">
+              <svg viewBox="0 0 24 24" class="legend-svg" aria-hidden="true">
+                <circle cx="12" cy="5.5" r="3" fill="#ff8800" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="18.5" cy="12" r="3" fill="#ff8800" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="12" cy="18.5" r="3" fill="#ff8800" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="5.5" cy="12" r="3" fill="#ff8800" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="7.4" cy="7.4" r="3" fill="#ffb703" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="16.6" cy="7.4" r="3" fill="#ffb703" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="16.6" cy="16.6" r="3" fill="#ffb703" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="7.4" cy="16.6" r="3" fill="#ffb703" stroke="#6c2408" stroke-width="1"/>
+                <circle cx="12" cy="12" r="4" fill="#ffe066"/>
+              </svg>
+              <span><strong>Marigold Ring</strong> +25 pts &middot; combo boost</span>
+            </div>
+            <div class="legend-chip">
+              <svg viewBox="0 0 24 24" class="legend-svg" aria-hidden="true">
+                <polygon points="12,2.5 14.8,9.2 21.5,12 14.8,14.8 12,21.5 9.2,14.8 2.5,12 9.2,9.2" fill="#26a66b" stroke="#0a3322" stroke-width="1.6" stroke-linejoin="round"/>
+                <circle cx="12" cy="12" r="2.8" fill="#fffbd1"/>
+              </svg>
+              <span><strong>Sugarcane Star</strong> +40 pts &middot; +4s time</span>
+            </div>
+            <div class="legend-chip">
+              <svg viewBox="0 0 24 24" class="legend-svg" aria-hidden="true">
+                <circle cx="12" cy="12.5" r="8.5" fill="#0fa3b1" stroke="#0c2f3b" stroke-width="1.6"/>
+                <path d="M6.5 13.5 Q12 19 17.5 13.5 Z" fill="#f48c06"/>
+                <path d="M12 6.5 Q15 10.5 12 13.5 Q9 10.5 12 6.5 Z" fill="#fff5bd"/>
+              </svg>
+              <span><strong>Diya Charm</strong> +75 pts &middot; calm shield</span>
+            </div>
+            <div class="legend-chip">
+              <svg viewBox="0 0 24 24" class="legend-svg" aria-hidden="true">
+                <rect x="4" y="8.5" width="16" height="7" rx="1.5" fill="#ffd166" stroke="#4a192c" stroke-width="1.4"/>
+                <rect x="7" y="5.5" width="10" height="13" rx="1.2" fill="#e03e52" stroke="#4a192c" stroke-width="1.4"/>
+                <line x1="7" y1="9.5" x2="17" y2="9.5" stroke="#fff7e6" stroke-width="1.2"/>
+                <line x1="7" y1="12.5" x2="17" y2="12.5" stroke="#fff7e6" stroke-width="1.2"/>
+                <line x1="7" y1="15.5" x2="17" y2="15.5" stroke="#fff7e6" stroke-width="1.2"/>
+              </svg>
+              <span><strong>Spare Firki</strong> +1 life (or +100 pts)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="howto-section">
+          <h3>Bonus Missions &amp; Muggu Rings</h3>
+          <p class="howto-note">Complete optional festival missions displayed beneath the stage timer for bonus points, tension relief, extra time, calm shields, and spare lives. When <strong>Muggu Master</strong> is active, fly through the glowing golden Muggu Rings! Clearing all 5 stages unlocks the twilight <strong>Aakash Utsav</strong> celebration.</p>
+        </div>
+
+        <div class="howto-section">
+          <h3>Shape &amp; Outline Guide (Easy to Spot!)</h3>
+          <div class="shape-key-row">
+            <div class="shape-key-chip key-collect">
+              <svg viewBox="0 0 28 28" class="legend-svg" aria-hidden="true">
+                <circle cx="14" cy="14" r="11" fill="none" stroke="#fffef2" stroke-width="2.5" stroke-dasharray="3 2"/>
+                <circle cx="14" cy="14" r="7.5" fill="#ffb703" stroke="#fffef2" stroke-width="2.5"/>
+              </svg>
+              <span><strong>Bright White Rim</strong> = Collect</span>
+            </div>
+            <div class="shape-key-chip key-dodge">
+              <svg viewBox="0 0 28 28" class="legend-svg" aria-hidden="true">
+                <polygon points="14,3 25,14 14,25 3,14" fill="#8338ec" stroke="#160c24" stroke-width="3.2"/>
+                <polygon points="14,9 15.5,16 12.5,16" fill="#ffd166"/>
+                <circle cx="14" cy="19" r="1.4" fill="#ffd166"/>
+              </svg>
+              <span><strong>Heavy Dark / Spiky</strong> = Dodge</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="howto-section">
+          <h3>Hazards &amp; Progression</h3>
+          <p class="howto-note">Dodge <strong>Rival Kites</strong> (notched diamond), <strong>Bird Flocks</strong> (sharp wings), swaying <strong>Festive Buntings</strong>, <strong>Wind Squalls</strong>, and <strong>Sky Lanterns</strong> (angular caution diamond). Watch for edge arrows before hazards enter, and fly on mobile with the left thumb stick + right <strong>SLACK</strong> button!</p>
+        </div>
+
+        <div class="howto-footer">
+          <button id="btn-reset-best" class="btn btn-ghost btn-sm" type="button">Reset Best Score</button>
+          <button id="btn-howto-close" class="btn btn-primary" type="button">GOT IT</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS MODAL -->
+    <section id="screen-settings" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card compact-card settings-card">
+        <div class="modal-kicker">PREFERENCES</div>
+        <h2 id="settings-title" class="modal-title">Settings</h2>
+
+        <div class="settings-list">
+          <div class="setting-audio-group">
+            <div class="setting-row-head">
+              <div>
+                <strong>Festival Music</strong>
+                <span class="setting-sub">Flute, nadaswaram, mridangam &amp; bells</span>
+              </div>
+              <button id="set-music-btn" type="button" class="toggle-btn" aria-pressed="true">ON</button>
+            </div>
+            <div class="slider-row">
+              <label for="set-music-vol" class="slider-label">Volume</label>
+              <input id="set-music-vol" type="range" class="audio-slider" min="0" max="100" step="1" value="55" aria-label="Music Volume">
+              <span id="set-music-vol-val" class="slider-val">55%</span>
+            </div>
+          </div>
+          <div class="setting-audio-group">
+            <div class="setting-row-head">
+              <div>
+                <strong>Sound Effects &amp; Breeze</strong>
+                <span class="setting-sub">Chimes, wind bed, snap &amp; string hum</span>
+              </div>
+              <button id="set-sfx-btn" type="button" class="toggle-btn" aria-pressed="true">ON</button>
+            </div>
+            <div class="slider-row">
+              <label for="set-sfx-vol" class="slider-label">Volume</label>
+              <input id="set-sfx-vol" type="range" class="audio-slider" min="0" max="100" step="1" value="78" aria-label="Sound Effects Volume">
+              <span id="set-sfx-vol-val" class="slider-val">78%</span>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>High-Contrast Kite String</strong>
+              <span class="setting-sub">Thicker dark-outlined manja line</span>
+            </div>
+            <button id="set-contrast-btn" type="button" class="toggle-btn" aria-pressed="false">OFF</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Reduced Particles</strong>
+              <span class="setting-sub">Lighter petal &amp; ambient effects</span>
+            </div>
+            <button id="set-effects-btn" type="button" class="toggle-btn" aria-pressed="false">OFF</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Touch Controls</strong>
+              <span class="setting-sub">On-screen joystick &amp; Slack button</span>
+            </div>
+            <button id="set-touch-btn" type="button" class="toggle-btn">AUTO</button>
+          </div>
+        </div>
+
+        <div class="howto-footer">
+          <button id="btn-settings-reset" class="btn btn-ghost btn-sm" type="button">Reset Best Score</button>
+          <button id="btn-settings-close" class="btn btn-primary" type="button">DONE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Non-JS Fallback -->
+    <noscript>
+      <div class="noscript-msg">
+        <h1>Sankranti Skykeeper</h1>
+        <p>Please enable JavaScript in your browser to fly the kite and play this HTML5 Canvas game.</p>
+      </div>
+    </noscript>
+  </div>
+
+  <!-- Deferred classic scripts so the game works over both file:// and GitHub Pages (https://) -->
+  <script defer src="js/constants.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/entities.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/game.js"></script>
+</body>
+</html>

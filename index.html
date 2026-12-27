@@ -265,6 +265,9 @@
           <button id="btn-time-trial" class="btn btn-accent" type="button">
             <span>TIME TRIAL</span>
           </button>
+          <button id="btn-survival" class="btn btn-survival" type="button">
+            <span>SURVIVAL</span>
+          </button>
           <button id="btn-race-open" class="btn btn-secondary" type="button">
             KITE RACE (1v1)
           </button>
@@ -374,19 +377,19 @@
 
         <div class="stats-grid">
           <div class="stat-box stat-highlight">
-            <span class="stat-label">FINAL SCORE</span>
+            <span id="go-score-label" class="stat-label">FINAL SCORE</span>
             <strong id="go-score" class="stat-value">0</strong>
           </div>
           <div class="stat-box">
-            <span class="stat-label">BEST SCORE</span>
+            <span id="go-best-label" class="stat-label">BEST SCORE</span>
             <strong id="go-best" class="stat-value">0</strong>
           </div>
           <div class="stat-box go-bonus-box">
-            <span class="stat-label">BONUS EARNED</span>
+            <span id="go-bonus-label" class="stat-label">BONUS EARNED</span>
             <strong id="go-bonus" class="stat-value">+0</strong>
           </div>
           <div class="stat-box go-stage-box">
-            <span class="stat-label">STAGE</span>
+            <span id="go-stage-label" class="stat-label">STAGE</span>
             <strong id="go-stage" class="stat-value">1</strong>
           </div>
           <div class="stat-box">
@@ -398,7 +401,7 @@
             <strong id="go-combo" class="stat-value">x1</strong>
           </div>
         </div>
-        <div class="go-time-line">Time flown: <strong id="go-time">0:00</strong></div>
+        <div class="go-time-line"><span id="go-time-label">Time flown:</span> <strong id="go-time">0:00</strong></div>
 
         <div class="missions-summary">
           <div class="summary-heading">

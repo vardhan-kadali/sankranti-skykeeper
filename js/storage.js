@@ -18,7 +18,9 @@
     introSeen: 'sankranti_skykeeper_intro_seen_v1',
     workshopCoins: 'sankranti_skykeeper_workshop_coins_v1',
     unlockedKites: 'sankranti_skykeeper_unlocked_kites_v1',
-    dailyChallenges: 'sankranti_skykeeper_daily_challenges_v1'
+    dailyChallenges: 'sankranti_skykeeper_daily_challenges_v1',
+    survivalBestTime: 'sankranti_skykeeper_survival_best_time_v1',
+    survivalBestScore: 'sankranti_skykeeper_survival_best_score_v1'
   };
 
   function getLocalDateKey(dateObj) {
@@ -155,6 +157,31 @@
     setTimeTrialBest(score) {
       const clean = Math.max(0, Math.floor(Number(score) || 0));
       return safeSet(KEYS.timeTrialBest, clean);
+    },
+
+    getSurvivalBestTime() {
+      const raw = safeGet(KEYS.survivalBestTime);
+      if (!raw || !/^\d+(\.\d+)?$/.test(raw.trim())) return 0;
+      const num = parseFloat(raw.trim());
+      return Number.isFinite(num) && num >= 0 ? Math.round(num * 10) / 10 : 0;
+    },
+
+    setSurvivalBestTime(seconds) {
+      const val = Number(seconds);
+      const clean = Number.isFinite(val) && val > 0 ? Math.round(val * 10) / 10 : 0;
+      return safeSet(KEYS.survivalBestTime, clean);
+    },
+
+    getSurvivalBestScore() {
+      const raw = safeGet(KEYS.survivalBestScore);
+      if (!raw || !/^\d+$/.test(raw.trim())) return 0;
+      const num = parseInt(raw.trim(), 10);
+      return Number.isFinite(num) && num >= 0 ? num : 0;
+    },
+
+    setSurvivalBestScore(score) {
+      const clean = Math.max(0, Math.floor(Number(score) || 0));
+      return safeSet(KEYS.survivalBestScore, clean);
     },
 
     isMuted() {

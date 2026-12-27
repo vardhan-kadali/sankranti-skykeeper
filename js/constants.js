@@ -518,10 +518,70 @@
     {
       id: 'festival_flyer',
       title: 'Festival Flyer',
-      desc: 'Complete 2 valid solo runs (Fly Now or Time Trial).',
+      desc: 'Complete 2 valid solo runs (any solo mode).',
       target: 2,
       reward: 15,
       unit: 'runs'
     }
   ];
+
+  /* Progressive Survival Mode V1 (never mutates Sky.STAGES or Sky.PHYSICS) */
+  Sky.SURVIVAL_CONFIG = {
+    STEP_SECONDS: 30,
+    MAX_LEVEL: 8,
+    BASE_WIND_MIN: 0.22,
+    BASE_WIND_MAX: 0.48,
+    CAP_WIND_MIN: 0.56,
+    CAP_WIND_MAX: 1.0,
+    BASE_SHIFT_MIN: 5.6,
+    BASE_SHIFT_MAX: 8.6,
+    CAP_SHIFT_MIN: 2.4,
+    CAP_SHIFT_MAX: 4.2,
+    BASE_TOKEN_INTERVAL: 1.52,
+    CAP_TOKEN_INTERVAL: 1.26,
+    BASE_RIVAL_INTERVAL: 3.8,
+    CAP_RIVAL_INTERVAL: 1.65,
+    BASE_BIRD_INTERVAL: 6.4,
+    CAP_BIRD_INTERVAL: 3.1
+  };
+
+  Sky.getSurvivalLevel = function (elapsedSec) {
+    const clean = Math.max(0, Number(elapsedSec) || 0);
+    return Math.min(Sky.SURVIVAL_CONFIG.MAX_LEVEL, Math.floor(clean / Sky.SURVIVAL_CONFIG.STEP_SECONDS) + 1);
+  };
+
+  Sky.getSurvivalStage = function (level) {
+    const cfg = Sky.SURVIVAL_CONFIG;
+    const lv = Math.max(1, Math.min(cfg.MAX_LEVEL, Math.floor(Number(level) || 1)));
+    const idx = lv - 1;
+    const palettePool = [
+      Sky.STAGES[0],
+      Sky.STAGES[1],
+      Sky.STAGES[2],
+      Sky.STAGES[3],
+      Sky.STAGES[4],
+      Sky.ENDLESS_STAGE
+    ];
+    const palette = palettePool[Math.min(idx, palettePool.length - 1)];
+    return Object.assign({}, palette, {
+      num: lv,
+      code: lv >= cfg.MAX_LEVEL ? `LV ${lv} MAX` : `LV ${lv}`,
+      title: `Survival Level ${lv}`,
+      target: 0,
+      duration: 0,
+      windMin: Math.min(cfg.CAP_WIND_MIN, +(cfg.BASE_WIND_MIN + idx * 0.048).toFixed(3)),
+      windMax: Math.min(cfg.CAP_WIND_MAX, +(cfg.BASE_WIND_MAX + idx * 0.075).toFixed(3)),
+      windShiftMin: Math.max(cfg.CAP_SHIFT_MIN, +(cfg.BASE_SHIFT_MIN - idx * 0.45).toFixed(2)),
+      windShiftMax: Math.max(cfg.CAP_SHIFT_MAX, +(cfg.BASE_SHIFT_MAX - idx * 0.62).toFixed(2)),
+      tokenInterval: Math.max(cfg.CAP_TOKEN_INTERVAL, +(cfg.BASE_TOKEN_INTERVAL - idx * 0.038).toFixed(2)),
+      rivalInterval: Math.max(cfg.CAP_RIVAL_INTERVAL, +(cfg.BASE_RIVAL_INTERVAL - idx * 0.31).toFixed(2)),
+      birdInterval: Math.max(cfg.CAP_BIRD_INTERVAL, +(cfg.BASE_BIRD_INTERVAL - idx * 0.47).toFixed(2)),
+      squallInterval: lv >= 2 ? Math.max(6.0, +(11.5 - (lv - 2) * 1.1).toFixed(2)) : 0,
+      lanternInterval: lv >= 3 ? Math.max(2.4, +(4.4 - (lv - 3) * 0.45).toFixed(2)) : 0,
+      buntingCount: 0,
+      maxRivals: lv >= 5 ? 5 : lv >= 3 ? 4 : 3,
+      maxBirds: lv >= 6 ? 7 : lv >= 3 ? 6 : 4,
+      rivalSpeedBonus: Math.min(98, idx * 14)
+    });
+  };
 })(window);

@@ -45,6 +45,8 @@
       // Persistent preferences & settings
       this.highScore = Sky.Storage.getHighScore();
       this.timeTrialBest = Sky.Storage.getTimeTrialBest ? Sky.Storage.getTimeTrialBest() : 0;
+      this.survivalBestTime = Sky.Storage.getSurvivalBestTime ? Sky.Storage.getSurvivalBestTime() : 0;
+      this.survivalBestScore = Sky.Storage.getSurvivalBestScore ? Sky.Storage.getSurvivalBestScore() : 0;
       this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : 0;
       this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : ['surya'];
       this.runStartBest = this.highScore;
@@ -69,6 +71,11 @@
       // Game state
       this.mode = 'start'; // start | playing | paused | celebration | gameover
       this.timeTrialMode = false;
+      this.survivalMode = false;
+      this.survivalTime = 0;
+      this.survivalLevel = 1;
+      this.survivalPeakLevel = 1;
+      this._survivalFinished = false;
       this.lastSoloMode = 'normal';
       this.intro = null;
       this.time = 0;
@@ -210,7 +217,7 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
         'screen-workshop', 'ws-coins', 'ws-preview-canvas', 'ws-kite-name', 'ws-kite-desc', 'ws-kite-status',
         'btn-ws-action', 'ws-feedback', 'ws-collection', 'btn-workshop-back',
         'screen-challenges', 'dc-date', 'dc-coins', 'dc-remaining', 'dc-earned', 'dc-list', 'btn-challenges-back',
@@ -222,7 +229,7 @@
         'screen-celebration', 'celeb-score', 'celeb-best', 'celeb-bonus', 'celeb-rank', 'celeb-mission-count', 'celeb-missions-list',
         'btn-continue-endless', 'btn-celeb-menu',
         'screen-gameover', 'gameover-badge', 'gameover-kicker', 'gameover-title', 'gameover-reason',
-        'go-score', 'go-best', 'go-bonus', 'go-rank', 'go-stage', 'go-tokens', 'go-combo', 'go-time',
+        'go-score', 'go-score-label', 'go-best', 'go-best-label', 'go-bonus', 'go-bonus-label', 'go-rank', 'go-stage', 'go-stage-label', 'go-tokens', 'go-combo', 'go-time', 'go-time-label',
         'go-mission-count', 'go-missions-list',
         'btn-restart', 'btn-menu',
         'screen-howto', 'btn-howto-close', 'btn-reset-best',
@@ -510,6 +517,7 @@
           } else if (this.mode === 'gameover') {
             this._requestLandscapeFullscreen();
             if (this.lastSoloMode === 'time_trial') this.startTimeTrial();
+            else if (this.lastSoloMode === 'survival') this.startSurvival();
             else this.startGame();
           } else if (this.mode === 'celebration') {
             this.continueEndless();
@@ -538,6 +546,13 @@
           Sky.audio.playClick();
           this._requestLandscapeFullscreen();
           this.startTimeTrial();
+        });
+      }
+      if (this._ui['btn-survival']) {
+        this._ui['btn-survival'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._requestLandscapeFullscreen();
+          this.startSurvival();
         });
       }
       if (this._ui['btn-workshop']) {
@@ -727,6 +742,7 @@
         Sky.audio.playClick();
         this._requestLandscapeFullscreen();
         if (this.timeTrialMode) this.startTimeTrial();
+        else if (this.survivalMode) this.startSurvival();
         else this.startGame();
       });
       this._ui['btn-pause-menu'].addEventListener('click', () => {
@@ -737,6 +753,7 @@
         Sky.audio.playClick();
         this._requestLandscapeFullscreen();
         if (this.lastSoloMode === 'time_trial') this.startTimeTrial();
+        else if (this.lastSoloMode === 'survival') this.startSurvival();
         else this.startGame();
       });
       this._ui['btn-menu'].addEventListener('click', () => {
@@ -998,6 +1015,7 @@
     }
 
     getCurrentStage() {
+      if (this.survivalMode && Sky.getSurvivalStage) return Sky.getSurvivalStage(this.survivalLevel);
       if (this.endless) return Sky.ENDLESS_STAGE;
       return Sky.STAGES[Math.min(this.stageIdx, Sky.STAGES.length - 1)];
     }
@@ -1012,14 +1030,21 @@
     }
 
     startTimeTrial() {
-      this._startSoloSession(true);
+      this._startSoloSession('time_trial');
+    }
+
+    startSurvival() {
+      this._startSoloSession('survival');
     }
 
     startGame() {
-      this._startSoloSession(false);
+      this._startSoloSession('normal');
     }
 
-    _startSoloSession(isTimeTrial) {
+    _startSoloSession(modeArg) {
+      const modeName = modeArg === true || modeArg === 'time_trial'
+        ? 'time_trial'
+        : modeArg === 'survival' ? 'survival' : 'normal';
       Sky.audio.unlock();
       if (this.raceMode && this.raceMgr) {
         this.raceMgr.leaveRoom().catch(() => {});
@@ -1027,24 +1052,31 @@
       this.raceMode = false;
       this.raceRng = null;
       this.raceStunTimer = 0;
-      this.timeTrialMode = Boolean(isTimeTrial);
+      this.timeTrialMode = modeName === 'time_trial';
+      this.survivalMode = modeName === 'survival';
+      this.survivalTime = 0;
+      this.survivalLevel = 1;
+      this.survivalPeakLevel = 1;
+      this._survivalFinished = false;
       this._runCoinsAwarded = false;
       this._runCoinsEarned = 0;
       this._runSeq += 1;
       this._runId = `${Date.now()}_${this._runSeq}_${Math.random().toString(36).slice(2, 8)}`;
       this._runChallengesRecorded = false;
       this._runDailyCoins = 0;
-      this.lastSoloMode = this.timeTrialMode ? 'time_trial' : 'normal';
+      this.lastSoloMode = modeName;
       document.body.classList.toggle('is-time-trial', this.timeTrialMode);
+      document.body.classList.toggle('is-survival', this.survivalMode);
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
+        this._ui['screen-gameover'].classList.remove('is-survival-result');
       }
       if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.add('hidden');
       if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
       if (this._ui['hud-lives']) this._ui['hud-lives'].classList.toggle('hidden', this.timeTrialMode);
       const spw = document.getElementById('stage-progress-wrap');
-      if (spw) spw.classList.toggle('hidden', this.timeTrialMode);
-      if (this._ui['hud-tt-tokens']) this._ui['hud-tt-tokens'].classList.toggle('hidden', !this.timeTrialMode);
+      if (spw) spw.classList.toggle('hidden', this.timeTrialMode || this.survivalMode);
+      if (this._ui['hud-tt-tokens']) this._ui['hud-tt-tokens'].classList.toggle('hidden', !(this.timeTrialMode || this.survivalMode));
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'MAIN MENU';
       Sky.audio.playMusic('gameplay', true);
       this.mode = 'playing';
@@ -1053,7 +1085,7 @@
       this.stageIdx = this.timeTrialMode ? 1 : 0;
       this.endless = false;
       this.endlessMilestoneNext = Sky.ENDLESS_STAGE.milestone;
-      this.runStartBest = this.timeTrialMode ? this.timeTrialBest : this.highScore;
+      this.runStartBest = this.timeTrialMode ? this.timeTrialBest : (this.survivalMode ? this.survivalBestScore : this.highScore);
       this.beatBestThisRun = false;
       this.lives = P.START_LIVES;
       this.timeFlown = 0;
@@ -1065,8 +1097,8 @@
       this.hitstop = 0;
       this.shakeMag = 0;
 
-      const st = Sky.STAGES[this.stageIdx];
-      this.timer = this.timeTrialMode ? 60 : st.duration;
+      const st = this.survivalMode && Sky.getSurvivalStage ? Sky.getSurvivalStage(1) : Sky.STAGES[this.stageIdx];
+      this.timer = this.timeTrialMode ? 60 : (this.survivalMode ? 0 : st.duration);
       this.stageFrom = st;
       this.stageTo = st;
       this.stageBlend = 1;
@@ -1080,7 +1112,7 @@
       this._clearNotice();
 
       this.missions.reset();
-      if (!this.timeTrialMode) {
+      if (!this.timeTrialMode && !this.survivalMode) {
         this.missions.ensureActive(1);
       }
 
@@ -1090,7 +1122,7 @@
       this.birds = [];
       this.squalls = [];
       this.lanterns = [];
-      this.buntings = this.timeTrialMode ? [] : Sky.entities.createBuntings(this.bounds, st.buntingCount);
+      this.buntings = (this.timeTrialMode || this.survivalMode) ? [] : Sky.entities.createBuntings(this.bounds, st.buntingCount);
       this.particles = [];
       this.popups = [];
       this.fireworks = [];
@@ -1118,7 +1150,7 @@
       this._pausedByOrientation = false;
       this._renderLives();
       this._syncTutorialUI();
-      if (!this.timeTrialMode) {
+      if (!this.timeTrialMode && !this.survivalMode) {
         this._showStageBanner(`STAGE ${st.num} · ${st.code}`, st.title, st.tip, st.challenge, 2.9);
       }
       this._updateHUD();
@@ -1129,7 +1161,9 @@
       if (this.mode !== 'playing') return;
       this.mode = 'paused';
       if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
-      this._ui['pause-stage'].textContent = this.timeTrialMode ? '60s' : (this.endless ? '∞' : String(this.stageIdx + 1));
+      this._ui['pause-stage'].textContent = this.timeTrialMode
+        ? '60s'
+        : this.survivalMode ? `LV ${this.survivalLevel}` : (this.endless ? '∞' : String(this.stageIdx + 1));
       this._ui['pause-score'].textContent = this.score.toLocaleString();
       this._ui['pause-tension'].textContent = `${Math.round(this.kite.tension)}%`;
       this._ui['screen-pause'].classList.remove('hidden');
@@ -1155,9 +1189,16 @@
       this.raceStunTimer = 0;
       this.raceSubmitted = false;
       this.timeTrialMode = false;
+      this.survivalMode = false;
+      this.survivalTime = 0;
+      this.survivalLevel = 1;
+      this.survivalPeakLevel = 1;
+      this._survivalFinished = false;
       document.body.classList.remove('is-time-trial');
+      document.body.classList.remove('is-survival');
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
+        this._ui['screen-gameover'].classList.remove('is-survival-result');
       }
       if (this._ui['hud-tt-tokens']) this._ui['hud-tt-tokens'].classList.add('hidden');
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'MAIN MENU';
@@ -1280,7 +1321,7 @@
       this._runChallengesRecorded = true;
       const res = Sky.Storage.recordDailyChallengeRun({
         runId: this._runId,
-        mode: this.timeTrialMode ? 'time_trial' : 'normal',
+        mode: this.timeTrialMode ? 'time_trial' : (this.survivalMode ? 'survival' : 'normal'),
         completed: true,
         isRace: false,
         tokensCollected: this.tokensCollected,
@@ -1712,9 +1753,16 @@
 
     _prepareRaceMatch(state) {
       this.timeTrialMode = false;
+      this.survivalMode = false;
+      this.survivalTime = 0;
+      this.survivalLevel = 1;
+      this.survivalPeakLevel = 1;
+      this._survivalFinished = false;
       document.body.classList.remove('is-time-trial');
+      document.body.classList.remove('is-survival');
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
+        this._ui['screen-gameover'].classList.remove('is-survival-result');
       }
       if (this._ui['hud-tt-tokens']) this._ui['hud-tt-tokens'].classList.add('hidden');
       this.raceMode = true;
@@ -1890,6 +1938,87 @@
       this._syncOrientationState();
     }
 
+    _resetGameOverLabels() {
+      if (this._ui['go-score-label']) this._ui['go-score-label'].textContent = 'FINAL SCORE';
+      if (this._ui['go-best-label']) this._ui['go-best-label'].textContent = 'BEST SCORE';
+      if (this._ui['go-bonus-label']) this._ui['go-bonus-label'].textContent = 'BONUS EARNED';
+      if (this._ui['go-stage-label']) this._ui['go-stage-label'].textContent = 'STAGE';
+      if (this._ui['go-time-label']) this._ui['go-time-label'].textContent = 'Time flown:';
+    }
+
+    _finishSurvival() {
+      this._pausedByOrientation = false;
+      this.mode = 'gameover';
+      this.lastSoloMode = 'survival';
+      this._syncOrientationState();
+      this._clearNotice();
+      Sky.audio.updateAmbience(false, 0, 0);
+      Sky.audio.playGameOver();
+
+      const survivedClean = Math.max(0, Math.round(this.survivalTime * 10) / 10);
+      let isNewTime = false;
+      let isNewScore = false;
+      if (!this._survivalFinished) {
+        this._survivalFinished = true;
+        if (survivedClean > 0 && survivedClean > this.survivalBestTime) {
+          this.survivalBestTime = survivedClean;
+          isNewTime = true;
+          if (Sky.Storage.setSurvivalBestTime) Sky.Storage.setSurvivalBestTime(this.survivalBestTime);
+        }
+        if (this.score > 0 && this.score > this.survivalBestScore) {
+          this.survivalBestScore = this.score;
+          isNewScore = true;
+          if (Sky.Storage.setSurvivalBestScore) Sky.Storage.setSurvivalBestScore(this.survivalBestScore);
+        }
+        this._survivalLastNewTime = isNewTime;
+        this._survivalLastNewScore = isNewScore;
+      } else {
+        isNewTime = Boolean(this._survivalLastNewTime);
+        isNewScore = Boolean(this._survivalLastNewScore);
+      }
+
+      const earnedCoins = this._awardWorkshopCoinsForRun();
+      const dailyRes = this._recordDailyChallengesForRun();
+      const dailyCoins = dailyRes && dailyRes.coinsAwarded ? dailyRes.coinsAwarded : 0;
+
+      this._ui['hud'].classList.add('hidden');
+      this._ui['tension-vignette'].style.opacity = '0';
+      this._ui['screen-gameover'].classList.remove('is-time-trial-result');
+      this._ui['screen-gameover'].classList.add('is-survival-result');
+      if (this._ui['go-score-label']) this._ui['go-score-label'].textContent = 'FINAL SCORE';
+      if (this._ui['go-best-label']) this._ui['go-best-label'].textContent = 'BEST SCORE';
+      if (this._ui['go-bonus-label']) this._ui['go-bonus-label'].textContent = 'SURVIVED';
+      if (this._ui['go-stage-label']) this._ui['go-stage-label'].textContent = 'PEAK LEVEL';
+      if (this._ui['go-time-label']) this._ui['go-time-label'].textContent = 'Best time:';
+
+      const newAny = isNewTime || isNewScore;
+      this._ui['gameover-kicker'].textContent = 'SURVIVAL RUN COMPLETE';
+      this._ui['gameover-badge'].textContent = isNewTime && isNewScore
+        ? 'NEW SURVIVAL RECORDS!'
+        : isNewTime ? 'NEW BEST TIME!' : 'NEW BEST SCORE!';
+      this._ui['gameover-badge'].classList.toggle('hidden', !newAny);
+      this._ui['gameover-title'].textContent = 'SURVIVAL OVER';
+      this._ui['gameover-reason'].textContent = newAny
+        ? `You survived ${formatTime(this.survivalTime)} and set a new personal record!`
+        : `You kept flying for ${formatTime(this.survivalTime)}. Beat your best!`;
+      this._ui['go-score'].textContent = this.score.toLocaleString();
+      this._ui['go-best'].textContent = this.survivalBestScore.toLocaleString();
+      if (this._ui['go-bonus']) this._ui['go-bonus'].textContent = formatTime(this.survivalTime);
+      const maxLv = Sky.SURVIVAL_CONFIG ? Sky.SURVIVAL_CONFIG.MAX_LEVEL : 8;
+      this._ui['go-stage'].textContent = this.survivalPeakLevel >= maxLv ? `LV ${this.survivalPeakLevel} MAX` : `LV ${this.survivalPeakLevel}`;
+      this._ui['go-tokens'].textContent = String(this.tokensCollected);
+      this._ui['go-combo'].textContent = `x${this.maxCombo}`;
+      const coinParts = [];
+      if (earnedCoins > 0) coinParts.push(`+${earnedCoins} coins`);
+      if (dailyCoins > 0) coinParts.push(`+${dailyCoins} daily`);
+      this._ui['go-time'].textContent = coinParts.length
+        ? `${formatTime(this.survivalBestTime)} · ${coinParts.join(' · ')}`
+        : formatTime(this.survivalBestTime);
+      this._ui['btn-restart'].textContent = 'PLAY AGAIN';
+      if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'BACK TO MENU';
+      this._ui['screen-gameover'].classList.remove('hidden');
+    }
+
     _finishTimeTrial() {
       this._pausedByOrientation = false;
       this.mode = 'gameover';
@@ -1908,8 +2037,10 @@
         }
       }
 
+      this._resetGameOverLabels();
       this._ui['hud'].classList.add('hidden');
       this._ui['tension-vignette'].style.opacity = '0';
+      this._ui['screen-gameover'].classList.remove('is-survival-result');
       this._ui['screen-gameover'].classList.add('is-time-trial-result');
       this._ui['gameover-kicker'].textContent = 'TIME TRIAL COMPLETE';
       this._ui['gameover-badge'].textContent = 'NEW RECORD!';
@@ -1944,11 +2075,13 @@
       Sky.audio.updateAmbience(false, 0, 0);
       Sky.audio.playGameOver();
 
+      this._resetGameOverLabels();
       const earnedCoins = this._awardWorkshopCoinsForRun();
       const dailyRes = this._recordDailyChallengesForRun();
       const dailyCoins = dailyRes && dailyRes.coinsAwarded ? dailyRes.coinsAwarded : 0;
       if (this._ui['screen-gameover']) {
         this._ui['screen-gameover'].classList.remove('is-time-trial-result');
+        this._ui['screen-gameover'].classList.remove('is-survival-result');
       }
       this._ui['gameover-badge'].textContent = 'NEW HIGH SCORE!';
       this._ui['btn-restart'].textContent = 'PLAY AGAIN';
@@ -2103,9 +2236,10 @@
           type = 'laddu';
         } else {
           const r = rng();
-          if (!this.raceMode && this.lives < P.MAX_LIVES && r < 0.065 && (this.stageIdx >= 1 || this.endless)) {
+          const highTierAllowed = this.survivalMode ? this.survivalLevel >= 2 : (this.stageIdx >= 1 || this.endless);
+          if (!this.raceMode && this.lives < P.MAX_LIVES && r < 0.065 && highTierAllowed) {
             type = 'firki';
-          } else if (r < 0.16 && (this.stageIdx >= 1 || this.endless)) {
+          } else if (r < 0.16 && highTierAllowed) {
             type = 'diya';
           } else if (r < 0.36) {
             type = 'sugarcane';
@@ -2151,7 +2285,10 @@
     _spawnRival() {
       const fromLeft = Math.random() < 0.5;
       const st = this.getCurrentStage();
-      const speed = rand(115, 165) + Math.min(85, this.stageIdx * 16 + (this.endless ? 18 : 0));
+      const extraSpd = this.survivalMode
+        ? (st.rivalSpeedBonus || 0)
+        : Math.min(85, this.stageIdx * 16 + (this.endless ? 18 : 0));
+      const speed = rand(115, 165) + extraSpd;
       const palette = Sky.RIVAL_PALETTES[Math.floor(Math.random() * Sky.RIVAL_PALETTES.length)];
       const y = rand(this.bounds.top + 28, this.bounds.bottom - 36);
       this.rivals.push({
@@ -2170,8 +2307,9 @@
 
     _spawnBirdFlock() {
       const fromLeft = Math.random() < 0.5;
-      const speed = rand(150, 215) + this.stageIdx * 14;
-      const count = this.stageIdx >= 2 || this.endless ? (Math.random() < 0.5 ? 2 : 3) : (Math.random() < 0.4 ? 2 : 1);
+      const tier = this.survivalMode ? Math.max(0, this.survivalLevel - 1) : this.stageIdx;
+      const speed = rand(150, 215) + Math.min(85, tier * 14);
+      const count = tier >= 2 || this.endless ? (Math.random() < 0.5 ? 2 : 3) : (Math.random() < 0.4 ? 2 : 1);
       const baseY = rand(this.bounds.top + 26, this.bounds.bottom - 70);
       for (let i = 0; i < count; i++) {
         this.birds.push({
@@ -2199,15 +2337,18 @@
         timer: 1.55
       });
       Sky.audio.playGustAlert();
-      this._showToast('WIND SQUALL INCOMING!', 'toast-wind', 1.6);
+      if (!this.survivalMode) {
+        this._showToast('WIND SQUALL INCOMING!', 'toast-wind', 1.6);
+      }
     }
 
     _spawnLantern() {
       const colors = ['#e03e52', '#ff7b00', '#ffb703', '#c83e87'];
+      const tier = this.survivalMode ? Math.max(0, this.survivalLevel - 1) : this.stageIdx;
       this.lanterns.push({
         x: rand(this.bounds.left + 40, this.bounds.right - 40),
         y: this.groundY + 28,
-        vy: -rand(52, 82) - Math.min(28, this.stageIdx * 4),
+        vy: -rand(52, 82) - Math.min(28, tier * 4),
         phase: rand(0, Math.PI * 2),
         color: colors[Math.floor(Math.random() * colors.length)],
         radius: 16
@@ -2321,7 +2462,11 @@
       this._renderLives();
 
       if (this.lives <= 0) {
-        this._triggerGameOver('Out of Lives', 'The festival sky got fierce—try reading the wind and dodging early!');
+        if (this.survivalMode) {
+          this._finishSurvival();
+        } else {
+          this._triggerGameOver('Out of Lives', 'The festival sky got fierce—try reading the wind and dodging early!');
+        }
       }
     }
 
@@ -2512,6 +2657,19 @@
           this._finishTimeTrial();
           return;
         }
+      } else if (this.survivalMode) {
+        this.survivalTime += dt;
+        this.timer = this.survivalTime;
+        if (Sky.getSurvivalLevel && Sky.getSurvivalStage) {
+          const nextLv = Sky.getSurvivalLevel(this.survivalTime);
+          if (nextLv > this.survivalLevel) {
+            this.stageFrom = Sky.getSurvivalStage(this.survivalLevel);
+            this.survivalLevel = nextLv;
+            this.survivalPeakLevel = Math.max(this.survivalPeakLevel, nextLv);
+            this.stageTo = Sky.getSurvivalStage(nextLv);
+            this.stageBlend = 0;
+          }
+        }
       } else if (this.endless) {
         this.timer += dt;
       } else if (this.stageClearPause <= 0 && !this.kite.snapped) {
@@ -2551,7 +2709,9 @@
       }
       if (gustWarning) {
         Sky.audio.playGustAlert();
-        this._showToast(`STRONG ${this.wind.getCardinal()} GUST!`, 'toast-wind', 1.4);
+        if (!this.survivalMode) {
+          this._showToast(`STRONG ${this.wind.getCardinal()} GUST!`, 'toast-wind', 1.4);
+        }
       }
 
       // Check if player kite is inside active wind squall
@@ -2635,7 +2795,11 @@
           this._showToast('STRING SNAPPED! HOLD SPACE FOR SLACK', '', 2.1);
           this._renderLives();
           if (this.lives <= 0) {
-            this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
+            if (this.survivalMode) {
+              this._finishSurvival();
+            } else {
+              this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
+            }
             return;
           }
         }
@@ -2694,14 +2858,16 @@
       }
 
       if (this.stageClearPause <= 0) {
+        const maxRivals = this.survivalMode ? (stage.maxRivals || 4) : 4;
+        const maxBirds = this.survivalMode ? (stage.maxBirds || 6) : 6;
         this.rivalSpawn -= dt;
-        if (this.rivalSpawn <= 0 && this.rivals.length < 4) {
+        if (this.rivalSpawn <= 0 && this.rivals.length < maxRivals) {
           this._spawnRival();
           this.rivalSpawn = stage.rivalInterval * rand(0.82, 1.18);
         }
 
         this.birdSpawn -= dt;
-        if (this.birdSpawn <= 0 && this.birds.length < 6) {
+        if (this.birdSpawn <= 0 && this.birds.length < maxBirds) {
           this._spawnBirdFlock();
           this.birdSpawn = stage.birdInterval * rand(0.85, 1.2);
         }
@@ -2771,7 +2937,7 @@
         }
         if (sq.state === 'active') anySquallActive = true;
       }
-      if (!this.timeTrialMode && !this.raceMode) {
+      if (!this.timeTrialMode && !this.survivalMode && !this.raceMode) {
         const squallDone = this.missions.onSquallState(anySquallActive);
         if (squallDone) {
           this._applyMissionReward(squallDone);
@@ -2871,9 +3037,9 @@
         if (this.raceMgr) {
           this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, false);
         }
-      } else if (!this.timeTrialMode && !this.endless && this.stageScore >= stage.target && this.stageClearPause <= 0) {
+      } else if (!this.timeTrialMode && !this.survivalMode && !this.endless && this.stageScore >= stage.target && this.stageClearPause <= 0) {
         this._advanceStage();
-      } else if (!this.timeTrialMode && this.endless && this.stageScore >= this.endlessMilestoneNext) {
+      } else if (!this.timeTrialMode && !this.survivalMode && this.endless && this.stageScore >= this.endlessMilestoneNext) {
         const champDone = this.missions.onStageCleared(this.lives, this.kite.tension);
         if (champDone) {
           this._applyMissionReward(champDone);
@@ -2890,7 +3056,7 @@
     }
 
     _recordHighScore(announce) {
-      if (this.raceMode || this.timeTrialMode) return; // Never pollute normal solo high score!
+      if (this.raceMode || this.timeTrialMode || this.survivalMode) return; // Never pollute normal solo high score!
       if (this.score > this.highScore) {
         this.highScore = this.score;
         Sky.Storage.setHighScore(this.highScore);
@@ -2920,7 +3086,7 @@
       if (def.tensionDelta) {
         this.kite.tension = clamp(this.kite.tension + def.tensionDelta, 0, P.TENSION_SNAP);
       }
-      if (def.timeDelta && !this.endless && !this.raceMode && !this.timeTrialMode) {
+      if (def.timeDelta && !this.endless && !this.raceMode && !this.timeTrialMode && !this.survivalMode) {
         this.timer += def.timeDelta;
       } else if (def.timeDelta && this.raceMode) {
         // Race clock stays fixed & synchronized; award bonus points instead of time!
@@ -2928,13 +3094,13 @@
       }
       if (def.shield) {
         this.kite.shieldTimer = Math.max(this.kite.shieldTimer, def.shield);
-        this._showToast('CALM BREEZE SHIELD ACTIVE!', 'toast-good', 1.5);
+        if (!this.survivalMode) this._showToast('CALM BREEZE SHIELD ACTIVE!', 'toast-good', 1.5);
       }
       if (def.extraLife && !this.raceMode && !this.timeTrialMode) {
         if (this.lives < P.MAX_LIVES) {
           this.lives += 1;
           this._renderLives();
-          this._showToast('EXTRA LIFE COLLECTED!', 'toast-good', 1.5);
+          if (!this.survivalMode) this._showToast('EXTRA LIFE COLLECTED!', 'toast-good', 1.5);
         }
       }
 
@@ -2945,7 +3111,7 @@
         if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
         return;
       }
-      if (this.timeTrialMode) return;
+      if (this.timeTrialMode || this.survivalMode) return;
 
       const mDone = this.missions.onTokenCollected(tok.type);
       if (mDone) {
@@ -3031,7 +3197,9 @@
         scoreEl.classList.remove('score-pop');
         if (scoreEl.offsetWidth >= 0) scoreEl.classList.add('score-pop');
       }
-      this._ui['hud-best'].textContent = (this.timeTrialMode ? this.timeTrialBest : this.highScore).toLocaleString();
+      this._ui['hud-best'].textContent = (this.timeTrialMode
+        ? this.timeTrialBest
+        : this.survivalMode ? this.survivalBestScore : this.highScore).toLocaleString();
       if (this._ui['hud-tt-tokens-val']) {
         this._ui['hud-tt-tokens-val'].textContent = String(this.tokensCollected);
       }
@@ -3062,6 +3230,12 @@
         this._ui['hud-stage-name'].textContent = '60s SPRINT';
         this._ui['hud-timer'].textContent = formatTime(this.timer);
         this._ui['hud-timer-pill'].classList.toggle('urgent', this.timer <= 10);
+      } else if (this.survivalMode) {
+        const maxLv = Sky.SURVIVAL_CONFIG ? Sky.SURVIVAL_CONFIG.MAX_LEVEL : 8;
+        this._ui['hud-stage-num'].textContent = 'SURVIVAL';
+        this._ui['hud-stage-name'].textContent = this.survivalLevel >= maxLv ? `LV ${this.survivalLevel} MAX` : `LV ${this.survivalLevel}`;
+        this._ui['hud-timer'].textContent = formatTime(this.survivalTime);
+        this._ui['hud-timer-pill'].classList.remove('urgent');
       } else if (this.endless) {
         this._ui['hud-stage-num'].textContent = 'ENDLESS';
         this._ui['hud-stage-name'].textContent = stage.code;
@@ -3133,7 +3307,7 @@
       this._ui['hud-shield-pill'].classList.toggle('hidden', this.kite.shieldTimer <= 0);
 
       // Mission HUD update
-      const activeM = (this.raceMode || this.timeTrialMode) ? null : this.missions.active;
+      const activeM = (this.raceMode || this.timeTrialMode || this.survivalMode) ? null : this.missions.active;
       const mEl = this._ui['hud-mission'];
       if (activeM) {
         mEl.classList.remove('hidden');

@@ -1134,17 +1134,31 @@ kbd {
 }
 
 .btn-challenges {
-  grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 6px 12px;
+  gap: 6px;
   background: linear-gradient(180deg, #fff6dc 0%, #ffe3a3 100%);
   color: #6b3406;
   border-color: rgba(224, 141, 20, 0.62);
   box-shadow: 0 2px 0 rgba(148, 84, 12, 0.28);
+}
+
+.btn-survival {
+  background: linear-gradient(180deg, #27b07c 0%, #167a5c 100%);
+  color: #fffef6;
+  border-color: rgba(220, 255, 238, 0.72);
+  box-shadow: 0 2px 0 #0d4b3a, 0 5px 12px rgba(22, 122, 92, 0.26);
+}
+
+.btn-survival:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1.5px);
+}
+
+.btn-survival:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #0d4b3a;
 }
 
 .btn-challenges:hover {
@@ -1668,13 +1682,20 @@ body.is-phone-landscape .dc-item-desc {
   line-height: 1.22;
 }
 
+body.is-phone-landscape .btn-row.start-actions #btn-play { order: 1; }
+body.is-phone-landscape .btn-row.start-actions #btn-time-trial { order: 2; }
+body.is-phone-landscape .btn-row.start-actions #btn-survival { order: 3; }
+body.is-phone-landscape .btn-row.start-actions #btn-race-open { order: 4; }
+body.is-phone-landscape .btn-row.start-actions #btn-workshop { order: 5; }
+body.is-phone-landscape .btn-row.start-actions #btn-howto { order: 6; }
 body.is-phone-landscape .btn-row.start-actions .btn-challenges {
-  order: 2;
-  grid-column: 1 / -1;
-  min-height: 30px;
+  order: 7;
+  grid-column: span 2;
+  min-height: 34px;
   padding: 4px 10px;
   font-size: 0.64rem;
 }
+body.is-phone-landscape .btn-row.start-actions #btn-settings { order: 8; }
 
 body.is-phone-landscape .logo-kite {
   width: 34px;
@@ -1728,6 +1749,30 @@ body.is-time-trial .timer-pill.urgent {
 
 #screen-gameover.is-time-trial-result .stats-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.is-survival .stage-pill {
+  border-color: #1d8a68;
+  background: linear-gradient(180deg, #f2fff9, #cff5e5);
+  color: #0e4a39;
+}
+
+body.is-survival .stage-sub {
+  color: #146c43;
+}
+
+body.is-survival .timer-pill {
+  border-color: #1d8a68;
+  background: linear-gradient(180deg, #f8fffb, #ddf8ec);
+}
+
+#screen-gameover.is-survival-result .missions-summary,
+#screen-gameover.is-survival-result #go-rank {
+  display: none;
+}
+
+#screen-gameover.is-survival-result .stats-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .btn-icon-label {

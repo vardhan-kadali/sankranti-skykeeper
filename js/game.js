@@ -54,6 +54,7 @@
       this.mode = 'start'; // start | playing | paused | celebration | gameover
       this.timeTrialMode = false;
       this.lastSoloMode = 'normal';
+      this.intro = null;
       this.time = 0;
       this.lastFrameTs = 0;
       this.rafId = 0;
@@ -156,6 +157,28 @@
       this._syncSettingsUI();
       this._renderLives();
 
+      if (Sky.StoryIntro && this._ui['intro-overlay']) {
+        this.intro = new Sky.StoryIntro({
+          overlay: this._ui['intro-overlay'],
+          canvas: this._ui['intro-canvas'],
+          skipBtn: this._ui['btn-intro-skip'],
+          captionEl: this._ui['intro-caption'],
+          onFinish: () => {
+            if (Sky.Storage && Sky.Storage.setIntroSeen) {
+              Sky.Storage.setIntroSeen(true);
+            }
+            this.mode = 'start';
+            this._ui['screen-start'].classList.remove('hidden');
+            this._syncStartUI();
+            this._syncOrientationState();
+            Sky.audio.playMusic('menu');
+          }
+        });
+        if (!Sky.Storage.isIntroSeen || !Sky.Storage.isIntroSeen()) {
+          this.playStoryIntro();
+        }
+      }
+
       this.lastFrameTs = performance.now();
       this.rafId = requestAnimationFrame((ts) => this._loop(ts));
     }
@@ -171,7 +194,8 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'intro-overlay', 'intro-canvas', 'btn-intro-skip', 'intro-caption',
         'rotate-screen', 'btn-rotate-menu',
         'hud-notice', 'hud-notice-kicker', 'hud-notice-text',
         'screen-pause', 'pause-stage', 'pause-score', 'pause-tension',
@@ -285,7 +309,7 @@
       document.body.classList.toggle('is-phone-landscape', phone && !portrait);
 
       const activeGameplay = this.mode === 'playing' || this.mode === 'race_countdown' || this._pausedByOrientation;
-      const shouldGate = phone && portrait && activeGameplay;
+      const shouldGate = phone && portrait && activeGameplay && this.mode !== 'intro';
       this._orientationGateActive = shouldGate;
 
       if (this._ui && this._ui['rotate-screen']) {
@@ -451,7 +475,7 @@
           return;
         }
 
-        if (k === 'Enter' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
+        if (k === 'Enter' && this.mode !== 'intro' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -489,6 +513,13 @@
           Sky.audio.playClick();
           this._requestLandscapeFullscreen();
           this.startTimeTrial();
+        });
+      }
+      if (this._ui['btn-replay-story']) {
+        this._ui['btn-replay-story'].addEventListener('click', () => {
+          Sky.audio.unlock();
+          Sky.audio.playClick();
+          this.playStoryIntro();
         });
       }
       if (this._ui['btn-rotate-menu']) {
@@ -915,6 +946,15 @@
     getCurrentStage() {
       if (this.endless) return Sky.ENDLESS_STAGE;
       return Sky.STAGES[Math.min(this.stageIdx, Sky.STAGES.length - 1)];
+    }
+
+    playStoryIntro() {
+      if (!this.intro) return;
+      this.mode = 'intro';
+      this._hideOverlays();
+      this._ui['hud'].classList.add('hidden');
+      this._syncOrientationState();
+      this.intro.play();
     }
 
     startTimeTrial() {
@@ -2010,7 +2050,7 @@
         }
       }
 
-      if (this.mode === 'paused') return;
+      if (this.mode === 'paused' || this.mode === 'intro') return;
 
       // Ambient clouds, distant kites & petals always animate smoothly
       this._updateAmbient(dt);
@@ -2746,6 +2786,7 @@
     }
 
     _render() {
+      if (this.mode === 'intro') return;
       const shakeX = this.shakeMag > 0.2 ? rand(-this.shakeMag, this.shakeMag) : 0;
       const shakeY = this.shakeMag > 0.2 ? rand(-this.shakeMag, this.shakeMag) : 0;
 

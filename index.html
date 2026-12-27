@@ -281,6 +281,7 @@
         </div>
 
         <p class="landscape-tip">Rotate to landscape for gameplay</p>
+        <button id="btn-replay-story" class="replay-story-link" type="button">REPLAY STORY</button>
 
         <div class="controls-strip">
           <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Steer</span>
@@ -727,6 +728,13 @@
       <button id="btn-rotate-menu" class="rotate-menu-link" type="button">Menu</button>
     </div>
 
+    <!-- Animated Opening Story Cinematic (first launch or Replay Story) -->
+    <div id="intro-overlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Sankranti Skykeeper opening story">
+      <canvas id="intro-canvas" class="intro-canvas" aria-hidden="true"></canvas>
+      <p id="intro-caption" class="intro-caption" aria-hidden="true"></p>
+      <button id="btn-intro-skip" class="intro-skip-btn" type="button" aria-label="Skip opening story">SKIP</button>
+    </div>
+
     <!-- Non-JS Fallback -->
     <noscript>
       <div class="noscript-msg">
@@ -744,6 +752,7 @@
   <script defer src="js/supabase-config.js"></script>
   <script defer src="js/race.js"></script>
   <script defer src="js/renderer.js"></script>
+  <script defer src="js/intro.js"></script>
   <script defer src="js/game.js"></script>
 </body>
 </html>

@@ -14,7 +14,8 @@
     settings: 'sankranti_skykeeper_settings_v1',
     audio: 'sankranti_skykeeper_audio_v1',
     tutorialDone: 'sankranti_skykeeper_tutorial_v1',
-    timeTrialBest: 'sankranti_skykeeper_timetrial_best_v1'
+    timeTrialBest: 'sankranti_skykeeper_timetrial_best_v1',
+    introSeen: 'sankranti_skykeeper_intro_seen_v1'
   };
 
   const DEFAULT_AUDIO = {
@@ -169,6 +170,14 @@
 
     setTutorialDone(done) {
       return safeSet(KEYS.tutorialDone, done ? '1' : '0');
+    },
+
+    isIntroSeen() {
+      return safeGet(KEYS.introSeen) === '1';
+    },
+
+    setIntroSeen(seen) {
+      return safeSet(KEYS.introSeen, seen ? '1' : '0');
     }
   };
 })(window);

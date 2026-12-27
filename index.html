@@ -273,6 +273,8 @@
           </button>
         </div>
 
+        <p class="landscape-tip">Rotate to landscape for gameplay</p>
+
         <div class="controls-strip">
           <span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Steer</span>
           <span><kbd>SPACE</kbd> / <kbd>SHIFT</kbd> Give Slack</span>
@@ -704,6 +706,19 @@
         </div>
       </div>
     </section>
+
+    <!-- Minimal Rotate-Phone Fallback (only shown on phones during portrait gameplay) -->
+    <div id="rotate-screen" class="rotate-screen hidden" role="dialog" aria-modal="true" aria-labelledby="rotate-screen-title">
+      <div class="rotate-icon-wrap" aria-hidden="true">
+        <svg viewBox="0 0 64 64" class="rotate-phone-svg">
+          <rect x="20" y="10" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+          <line x1="28" y1="48" x2="36" y2="48" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="32" cy="15.5" r="1.5" fill="currentColor"/>
+        </svg>
+      </div>
+      <h2 id="rotate-screen-title" class="rotate-screen-title">ROTATE YOUR PHONE TO PLAY</h2>
+      <button id="btn-rotate-menu" class="rotate-menu-link" type="button">Menu</button>
+    </div>
 
     <!-- Non-JS Fallback -->
     <noscript>

@@ -37,6 +37,10 @@
       this.anchor = { x: 640, y: 564 };
       this.bounds = { left: 90, right: 1190, top: 96, bottom: 510 };
       this.isTouch = false;
+      this.isPhoneViewport = false;
+      this.isPhoneLandscape = false;
+      this._pausedByOrientation = false;
+      this._orientationGateActive = false;
 
       // Persistent preferences & settings
       this.highScore = Sky.Storage.getHighScore();
@@ -165,6 +169,7 @@
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
         'screen-start', 'start-best', 'btn-play', 'btn-howto', 'btn-settings',
+        'rotate-screen', 'btn-rotate-menu',
         'hud-notice', 'hud-notice-kicker', 'hud-notice-text',
         'screen-pause', 'pause-stage', 'pause-score', 'pause-tension',
         'btn-resume', 'btn-pause-howto', 'btn-pause-settings', 'btn-pause-restart', 'btn-pause-menu',
@@ -206,6 +211,10 @@
       }
       if (this.settings.touchMode === 'off') {
         this.isTouch = false;
+      this.isPhoneViewport = false;
+      this.isPhoneLandscape = false;
+      this._pausedByOrientation = false;
+      this._orientationGateActive = false;
         document.body.classList.remove('is-touch');
         return;
       }
@@ -223,13 +232,97 @@
       this._resize();
     }
 
+    _isPhoneDevice() {
+      const coarse = Boolean(
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        (window.matchMedia && window.matchMedia('(hover: none)').matches && (navigator.maxTouchPoints || 0) > 0)
+      );
+      if (!coarse) return false;
+      const shortSide = Math.min(this.viewW, this.viewH);
+      const longSide = Math.max(this.viewW, this.viewH);
+      return shortSide <= 540 && longSide <= 1050;
+    }
+
+    _isPortrait() {
+      return this.viewH > this.viewW;
+    }
+
+    async _requestLandscapeFullscreen() {
+      if (!this._isPhoneDevice()) return false;
+      try {
+        const rootEl = document.documentElement;
+        if (rootEl && rootEl.requestFullscreen && !document.fullscreenElement) {
+          await rootEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => rootEl.requestFullscreen());
+        } else if (rootEl && rootEl.webkitRequestFullscreen && !document.webkitFullscreenElement) {
+          rootEl.webkitRequestFullscreen();
+        }
+      } catch (_) {
+        // Fullscreen unsupported or declined — safe to continue.
+      }
+      try {
+        const scr = typeof screen !== 'undefined' ? screen : window.screen;
+        if (scr && scr.orientation && typeof scr.orientation.lock === 'function') {
+          await scr.orientation.lock('landscape');
+          this._resize();
+          return !this._isPortrait();
+        }
+      } catch (_) {
+        // Orientation lock unsupported or rejected (e.g., iOS Safari) — fallback handles it.
+      }
+      return !this._isPortrait();
+    }
+
+    _syncOrientationState() {
+      const phone = this._isPhoneDevice();
+      const portrait = this._isPortrait();
+      this.isPhoneViewport = phone;
+      this.isPhoneLandscape = phone && !portrait;
+
+      document.body.classList.toggle('is-phone-portrait', phone && portrait);
+      document.body.classList.toggle('is-phone-landscape', phone && !portrait);
+
+      const activeGameplay = this.mode === 'playing' || this.mode === 'race_countdown' || this._pausedByOrientation;
+      const shouldGate = phone && portrait && activeGameplay;
+      this._orientationGateActive = shouldGate;
+
+      if (this._ui && this._ui['rotate-screen']) {
+        this._ui['rotate-screen'].classList.toggle('hidden', !shouldGate);
+      }
+      document.body.classList.toggle('needs-landscape', shouldGate);
+
+      if (shouldGate) {
+        this._resetJoystick();
+        this.touchSlack = false;
+        this.keys = Object.create(null);
+        if (!this.raceMode && this.mode === 'playing') {
+          this.mode = 'paused';
+          this._pausedByOrientation = true;
+          Sky.audio.setPaused(true);
+          Sky.audio.updateAmbience(false, 0, 0);
+        }
+      } else if (this._pausedByOrientation && !portrait) {
+        this._pausedByOrientation = false;
+        if (this.mode === 'paused') {
+          this.mode = 'playing';
+          if (this._ui['screen-pause']) this._ui['screen-pause'].classList.add('hidden');
+          this._syncTutorialUI();
+          Sky.audio.setPaused(false);
+          this.lastFrameTs = performance.now();
+        }
+      }
+    }
+
     _resize() {
+      const vp = window.visualViewport;
       const rect = this.canvas.parentElement
         ? this.canvas.parentElement.getBoundingClientRect()
         : { width: window.innerWidth, height: window.innerHeight };
-      this.viewW = Math.max(320, rect.width || window.innerWidth);
-      this.viewH = Math.max(320, rect.height || window.innerHeight);
+      this.viewW = Math.max(320, Math.round(rect.width || (vp && vp.width) || window.innerWidth));
+      this.viewH = Math.max(300, Math.round(rect.height || (vp && vp.height) || window.innerHeight));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      this.isPhoneViewport = this._isPhoneDevice();
+      this.isPhoneLandscape = this.isPhoneViewport && !this._isPortrait();
 
       this.canvas.width = Math.round(this.viewW * dpr);
       this.canvas.height = Math.round(this.viewH * dpr);
@@ -243,7 +336,7 @@
       this.worldH = this.viewH / this.scale;
 
       const touchTall = this.isTouch && this.worldH > 840;
-      const groundMargin = touchTall ? P.TOUCH_GROUND_MARGIN : (this.isTouch ? 196 : P.GROUND_MARGIN);
+      const groundMargin = this.isPhoneLandscape ? 168 : (touchTall ? P.TOUCH_GROUND_MARGIN : (this.isTouch ? 196 : P.GROUND_MARGIN));
       this.groundY = this.worldH - groundMargin;
       this.anchor = { x: this.worldW * 0.5, y: this.groundY - 34 };
 
@@ -273,10 +366,23 @@
       if (this._ui && this._ui['flight-hint']) {
         this._syncTutorialUI();
       }
+      this._syncOrientationState();
     }
 
     _bindEvents() {
-      window.addEventListener('resize', () => this._resize());
+      const handleViewportChange = () => this._resize();
+      window.addEventListener('resize', handleViewportChange);
+      window.addEventListener('orientationchange', () => {
+        setTimeout(handleViewportChange, 80);
+        setTimeout(handleViewportChange, 260);
+      });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', handleViewportChange);
+      }
+      const scr = typeof screen !== 'undefined' ? screen : window.screen;
+      if (scr && scr.orientation && typeof scr.orientation.addEventListener === 'function') {
+        scr.orientation.addEventListener('change', handleViewportChange);
+      }
       window.addEventListener('pointerdown', (e) => {
         Sky.audio.unlock();
         if (e.pointerType === 'touch') {
@@ -367,8 +473,15 @@
       // Buttons
       this._ui['btn-play'].addEventListener('click', () => {
         Sky.audio.playClick();
+        this._requestLandscapeFullscreen();
         this.startGame();
       });
+      if (this._ui['btn-rotate-menu']) {
+        this._ui['btn-rotate-menu'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.goToMenu();
+        });
+      }
       if (this._ui['btn-race-open']) {
         this._ui['btn-race-open'].addEventListener('click', () => {
           Sky.audio.playClick();
@@ -469,9 +582,17 @@
           document.body.classList.add('is-touch');
         } else if (next === 'off') {
           this.isTouch = false;
+      this.isPhoneViewport = false;
+      this.isPhoneLandscape = false;
+      this._pausedByOrientation = false;
+      this._orientationGateActive = false;
           document.body.classList.remove('is-touch');
         } else {
           this.isTouch = false;
+      this.isPhoneViewport = false;
+      this.isPhoneLandscape = false;
+      this._pausedByOrientation = false;
+      this._orientationGateActive = false;
           document.body.classList.remove('is-touch');
           this._detectTouch();
         }
@@ -480,6 +601,7 @@
       });
       this._ui['btn-continue-endless'].addEventListener('click', () => {
         Sky.audio.playClick();
+        this._requestLandscapeFullscreen();
         this.continueEndless();
       });
       this._ui['btn-celeb-menu'].addEventListener('click', () => {
@@ -511,6 +633,7 @@
       });
       this._ui['btn-pause-restart'].addEventListener('click', () => {
         Sky.audio.playClick();
+        this._requestLandscapeFullscreen();
         this.startGame();
       });
       this._ui['btn-pause-menu'].addEventListener('click', () => {
@@ -519,6 +642,7 @@
       });
       this._ui['btn-restart'].addEventListener('click', () => {
         Sky.audio.playClick();
+        this._requestLandscapeFullscreen();
         this.startGame();
       });
       this._ui['btn-menu'].addEventListener('click', () => {
@@ -609,7 +733,8 @@
     }
 
     _updateJoystick(clientX, clientY) {
-      const maxR = 38;
+      const zoneW = (this._ui['joystick-zone'] && this._ui['joystick-zone'].clientWidth) || 100;
+      const maxR = clamp(Math.round(zoneW * 0.34), 24, 38);
       const dx = clientX - this.joyInput.originX;
       const dy = clientY - this.joyInput.originY;
       const dist = Math.hypot(dx, dy);
@@ -855,10 +980,12 @@
 
       this._hideOverlays();
       this._ui['hud'].classList.remove('hidden');
+      this._pausedByOrientation = false;
       this._renderLives();
       this._syncTutorialUI();
       this._showStageBanner(`STAGE ${st.num} · ${st.code}`, st.title, st.tip, st.challenge, 2.9);
       this._updateHUD();
+      this._syncOrientationState();
     }
 
     pauseGame() {
@@ -890,6 +1017,7 @@
       this.raceRng = null;
       this.raceStunTimer = 0;
       this.raceSubmitted = false;
+      this._pausedByOrientation = false;
       this.mode = 'start';
       this._clearNotice();
       this._hideOverlays();
@@ -923,6 +1051,7 @@
       this.snapFlash = 0;
       Sky.audio.updateAmbience(false, 0, 0);
       Sky.audio.playMusic('menu');
+      this._syncOrientationState();
     }
 
     _hideOverlays() {
@@ -1038,6 +1167,7 @@
     async _raceHostStart() {
       if (!this.raceMgr) return;
       Sky.audio.playClick();
+      this._requestLandscapeFullscreen();
       try {
         await this.raceMgr.startMatch();
       } catch (err) {
@@ -1048,6 +1178,7 @@
     async _raceRematch() {
       if (!this.raceMgr) return;
       Sky.audio.playClick();
+      this._requestLandscapeFullscreen();
       try {
         await this.raceMgr.requestRematch();
       } catch (err) {
@@ -1203,6 +1334,7 @@
       }
       Sky.audio.playMusic('gameplay', true);
       this._updateHUD();
+      this._syncOrientationState();
     }
 
     _finishRaceMatch() {
@@ -1218,9 +1350,11 @@
     }
 
     _showRaceResults(state) {
+      this._pausedByOrientation = false;
       this.mode = 'race_result';
       this._hideOverlays();
       this._ui['hud'].classList.add('hidden');
+      this._syncOrientationState();
       if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
       const members = Array.isArray(state.members) ? state.members : [];
       const me = members.find((m) => m.is_me);
@@ -1293,6 +1427,7 @@
       this._ui['screen-celebration'].classList.add('hidden');
       this._ui['hud'].classList.remove('hidden');
       this.mode = 'playing';
+      this._pausedByOrientation = false;
       this.lastFrameTs = performance.now();
       this._showStageBanner(
         'ENDLESS CELEBRATION',
@@ -1302,10 +1437,13 @@
         3.0
       );
       this._updateHUD();
+      this._syncOrientationState();
     }
 
     _triggerGameOver(title, reason) {
+      this._pausedByOrientation = false;
       this.mode = 'gameover';
+      this._syncOrientationState();
       this._clearNotice();
       Sky.audio.updateAmbience(false, 0, 0);
       Sky.audio.playGameOver();
@@ -1717,7 +1855,9 @@
         this.squalls = [];
         this.kite.tension = Math.min(this.kite.tension, 28);
         this.kite.invuln = Math.max(this.kite.invuln, 2.0);
+        this._pausedByOrientation = false;
         this.mode = 'celebration';
+        this._syncOrientationState();
 
         this._clearNotice();
         this._ui['hud'].classList.add('hidden');

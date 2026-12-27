@@ -192,6 +192,7 @@
 
     async _loadSdk() {
       if (root.supabase && typeof root.supabase.createClient === 'function') return root.supabase;
+      if (Sky._sbSdkPromise) return Sky._sbSdkPromise;
       if (this.sdkPromise) return this.sdkPromise;
 
       const src = this.cfg.sdkPath || 'js/vendor/supabase.min.js';
@@ -204,15 +205,18 @@
             resolve(root.supabase);
           } else {
             this.sdkPromise = null;
+            Sky._sbSdkPromise = null;
             reject(new Error('Supabase SDK loaded without createClient.'));
           }
         };
         script.onerror = () => {
           this.sdkPromise = null;
+          Sky._sbSdkPromise = null;
           reject(new Error('Could not load local Supabase SDK. Check connection or play Solo offline.'));
         };
         document.head.appendChild(script);
       });
+      Sky._sbSdkPromise = this.sdkPromise;
       return this.sdkPromise;
     }
 
@@ -224,18 +228,23 @@
 
       const sdk = await this._loadSdk();
       if (!this.client) {
-        this.client = sdk.createClient(this.cfg.url, this.cfg.publishableKey, {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: false,
-            storage: safeAuthStorage(),
-            storageKey: 'sankranti_race_auth_v1'
-          },
-          realtime: {
-            params: { eventsPerSecond: 10 }
-          }
-        });
+        if (Sky._sbClient) {
+          this.client = Sky._sbClient;
+        } else {
+          this.client = sdk.createClient(this.cfg.url, this.cfg.publishableKey, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: false,
+              storage: safeAuthStorage(),
+              storageKey: 'sankranti_race_auth_v1'
+            },
+            realtime: {
+              params: { eventsPerSecond: 10 }
+            }
+          });
+          Sky._sbClient = this.client;
+        }
       }
 
       const { data: sessData } = await this.client.auth.getSession();

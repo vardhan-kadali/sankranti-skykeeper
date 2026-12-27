@@ -275,6 +275,9 @@
             <span>FESTIVAL CHAMPIONSHIP</span>
             <span id="start-champ-badge" class="nav-count-badge">0/4</span>
           </button>
+          <button id="btn-leaderboard" class="btn btn-leaderboard" type="button">
+            <span>GLOBAL LEADERBOARD</span>
+          </button>
           <button id="btn-workshop" class="btn btn-workshop" type="button">
             KITE WORKSHOP
           </button>
@@ -903,6 +906,60 @@
       </div>
     </section>
 
+    <!-- GLOBAL FESTIVAL LEADERBOARD V1 (Beta — safely disabled until migration applied) -->
+    <section id="screen-leaderboard" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+      <div class="modal-card lb-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="ws-header">
+          <div>
+            <div class="modal-kicker">BETA · SHARED SUPABASE RANKINGS</div>
+            <h2 id="lb-title" class="modal-title ws-title">Global Festival Leaderboard</h2>
+          </div>
+          <div class="lb-head-actions">
+            <button id="btn-lb-profile-toggle" class="btn btn-secondary btn-sm" type="button">PROFILE</button>
+            <button id="btn-lb-refresh" class="btn btn-secondary btn-sm" type="button">REFRESH</button>
+          </div>
+        </div>
+
+        <div class="lb-controls">
+          <div class="lb-tabs" role="tablist" aria-label="Leaderboard category">
+            <button type="button" class="lb-tab active" data-lb-mode="time_trial" role="tab" aria-selected="true">TIME TRIAL</button>
+            <button type="button" class="lb-tab" data-lb-mode="survival" role="tab" aria-selected="false">SURVIVAL</button>
+            <button type="button" class="lb-tab" data-lb-mode="championship" role="tab" aria-selected="false">CHAMPIONSHIP</button>
+          </div>
+          <div class="lb-periods" role="tablist" aria-label="Leaderboard period">
+            <button type="button" class="lb-period active" data-lb-period="weekly" role="tab" aria-selected="true">WEEKLY</button>
+            <button type="button" class="lb-period" data-lb-period="all_time" role="tab" aria-selected="false">ALL-TIME</button>
+          </div>
+        </div>
+
+        <div id="lb-profile-panel" class="lb-profile-panel hidden">
+          <div class="lb-profile-row">
+            <input id="lb-name-input" type="text" maxlength="16" placeholder="Sky_Player (3-16 chars)" autocomplete="off">
+            <button id="btn-lb-save-profile" class="btn btn-primary btn-sm" type="button">SAVE</button>
+          </div>
+          <div id="lb-avatar-grid" class="lb-avatar-grid" role="radiogroup" aria-label="Preset Sankranti avatars"></div>
+          <div id="lb-profile-msg" class="race-msg hidden" role="alert"></div>
+        </div>
+
+        <div id="lb-body" class="lb-body">
+          <div id="lb-state" class="lb-state">Loading rankings...</div>
+          <div id="lb-rows" class="lb-rows hidden" aria-label="Top rankings"></div>
+          <button id="btn-lb-more" class="btn btn-secondary btn-sm lb-more hidden" type="button">LOAD MORE</button>
+        </div>
+
+        <div id="lb-me-bar" class="lb-me-bar">
+          <div id="lb-me-avatar" class="lb-avatar-badge" aria-hidden="true"></div>
+          <div class="lb-me-info">
+            <strong id="lb-me-name">No profile yet</strong>
+            <span id="lb-me-sub">My Rank: — · Best: —</span>
+          </div>
+          <span id="lb-week-tag" class="lb-week-tag">UTC</span>
+          <button id="btn-lb-back" class="btn btn-secondary btn-sm" type="button">BACK</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Animated Opening Story Cinematic (first launch or Replay Story) -->
     <div id="intro-overlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Sankranti Skykeeper opening story">
       <canvas id="intro-canvas" class="intro-canvas" aria-hidden="true"></canvas>
@@ -926,6 +983,7 @@
   <script defer src="js/entities.js"></script>
   <script defer src="js/supabase-config.js"></script>
   <script defer src="js/race.js"></script>
+  <script defer src="js/leaderboard.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/intro.js"></script>
   <script defer src="js/game.js"></script>

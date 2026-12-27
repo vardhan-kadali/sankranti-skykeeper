@@ -11,6 +11,7 @@
 
   Sky.SUPABASE_CONFIG = {
     enabled: true,
+    leaderboardEnabled: true,
     url: 'https://jnxktygrumdeyvzyeeto.supabase.co',
     publishableKey: 'sb_publishable_jJgO8vD3fmtF7VZa3VQ5og_kpXsz2Zj',
     sdkPath: 'js/vendor/supabase.min.js',

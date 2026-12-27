@@ -48,6 +48,12 @@
       this.survivalBestTime = Sky.Storage.getSurvivalBestTime ? Sky.Storage.getSurvivalBestTime() : 0;
       this.survivalBestScore = Sky.Storage.getSurvivalBestScore ? Sky.Storage.getSurvivalBestScore() : 0;
       this.championship = Sky.Storage.getChampionship ? Sky.Storage.getChampionship() : null;
+      this.leaderboard = Sky.LeaderboardManager ? new Sky.LeaderboardManager() : null;
+      this.lbMode = 'time_trial';
+      this.lbPeriod = 'weekly';
+      this.lbOffset = 0;
+      this.lbSelectedAvatar = 'surya_kite';
+      this.lbLoadedRows = [];
       this.workshopCoins = Sky.Storage.getWorkshopCoins ? Sky.Storage.getWorkshopCoins() : 0;
       this.unlockedKites = Sky.Storage.getUnlockedKites ? Sky.Storage.getUnlockedKites() : ['surya'];
       this.runStartBest = this.highScore;
@@ -222,7 +228,10 @@
         'hud-shield-pill', 'tension-vignette',
         'btn-mute', 'icon-sound-on', 'icon-sound-off', 'btn-pause',
         'btn-start-mute', 'start-sound-on', 'start-sound-off',
-        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-championship', 'start-champ-badge', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-start', 'start-best', 'btn-play', 'btn-time-trial', 'btn-survival', 'btn-championship', 'start-champ-badge', 'btn-leaderboard', 'btn-workshop', 'btn-challenges', 'start-challenges-badge', 'btn-replay-story', 'btn-howto', 'btn-settings',
+        'screen-leaderboard', 'btn-lb-profile-toggle', 'btn-lb-refresh', 'lb-profile-panel', 'lb-name-input',
+        'btn-lb-save-profile', 'lb-avatar-grid', 'lb-profile-msg', 'lb-body', 'lb-state', 'lb-rows',
+        'btn-lb-more', 'lb-me-avatar', 'lb-me-name', 'lb-me-sub', 'lb-week-tag', 'btn-lb-back',
         'screen-championship', 'champ-kicker', 'champ-coins', 'champ-hub-view', 'champ-final-view',
         'champ-best-score', 'trophy-bronze', 'trophy-silver', 'trophy-gold', 'champ-rounds-list',
         'champ-progress-line', 'btn-champ-play', 'btn-champ-reset', 'btn-champ-back',
@@ -487,7 +496,9 @@
         }
 
         if (k === 'Escape') {
-          if (this._ui['screen-championship'] && !this._ui['screen-championship'].classList.contains('hidden')) {
+          if (this._ui['screen-leaderboard'] && !this._ui['screen-leaderboard'].classList.contains('hidden')) {
+            this.closeLeaderboard();
+          } else if (this._ui['screen-championship'] && !this._ui['screen-championship'].classList.contains('hidden')) {
             this.closeChampionship();
           } else if (this._ui['screen-challenges'] && !this._ui['screen-challenges'].classList.contains('hidden')) {
             this.closeChallenges();
@@ -522,6 +533,7 @@
             && (!this._ui['screen-workshop'] || this._ui['screen-workshop'].classList.contains('hidden'))
             && (!this._ui['screen-challenges'] || this._ui['screen-challenges'].classList.contains('hidden'))
             && (!this._ui['screen-championship'] || this._ui['screen-championship'].classList.contains('hidden'))
+            && (!this._ui['screen-leaderboard'] || this._ui['screen-leaderboard'].classList.contains('hidden'))
             && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
             && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
             && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
@@ -595,6 +607,42 @@
           Sky.audio.playClick();
           this.restartChampionship();
         });
+      }
+      if (this._ui['btn-leaderboard']) {
+        this._ui['btn-leaderboard'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openLeaderboard();
+        });
+        this._ui['btn-lb-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.closeLeaderboard();
+        });
+        this._ui['btn-lb-refresh'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._loadLeaderboard(true);
+        });
+        this._ui['btn-lb-profile-toggle'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._ui['lb-profile-panel'].classList.toggle('hidden');
+        });
+        this._ui['btn-lb-save-profile'].addEventListener('click', () => this._saveLeaderboardProfile());
+        this._ui['btn-lb-more'].addEventListener('click', () => this._loadMoreLeaderboard());
+        for (const tab of document.querySelectorAll('.lb-tab')) {
+          tab.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.lbMode = tab.dataset.lbMode || 'time_trial';
+            this._syncLbTabs();
+            this._loadLeaderboard(false);
+          });
+        }
+        for (const per of document.querySelectorAll('.lb-period')) {
+          per.addEventListener('click', () => {
+            Sky.audio.playClick();
+            this.lbPeriod = per.dataset.lbPeriod || 'weekly';
+            this._syncLbTabs();
+            this._loadLeaderboard(false);
+          });
+        }
       }
       if (this._ui['btn-workshop']) {
         this._ui['btn-workshop'].addEventListener('click', () => {
@@ -1214,6 +1262,10 @@
       if (!this.timeTrialMode && !this.survivalMode) {
         this._showStageBanner(`STAGE ${st.num} · ${st.code}`, st.title, st.tip, st.challenge, 2.9);
       }
+      if (this.leaderboard && this.leaderboard.isEnabled()) {
+        if (this.timeTrialMode) this.leaderboard.registerRun('time_trial');
+        else if (this.survivalMode) this.leaderboard.registerRun('survival');
+      }
       this._updateHUD();
       this._syncOrientationState();
     }
@@ -1317,6 +1369,7 @@
       this._stopWorkshopPreview();
       if (this._ui['screen-challenges']) this._ui['screen-challenges'].classList.add('hidden');
       if (this._ui['screen-championship']) this._ui['screen-championship'].classList.add('hidden');
+      if (this._ui['screen-leaderboard']) this._ui['screen-leaderboard'].classList.add('hidden');
       if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
       if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
       if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
@@ -1529,6 +1582,9 @@
       this._spawnToken('laddu', this.anchor.x - Math.min(130, (this.bounds.right - this.bounds.left) * 0.25), this.bounds.top + 115);
       this._spawnToken('marigold', this.anchor.x + Math.min(145, (this.bounds.right - this.bounds.left) * 0.26), this.bounds.top + 150);
 
+      if (this.championship && this.championship.nextRoundIdx === 0 && this.leaderboard && this.leaderboard.isEnabled()) {
+        this.leaderboard.registerRun('championship');
+      }
       this._hideOverlays();
       this._ui['hud'].classList.remove('hidden');
       this._pausedByOrientation = false;
@@ -1577,6 +1633,32 @@
       if (allDone) {
         Sky.audio.playGrandCelebration();
         Sky.audio.playMusic('celebration', true);
+        if (this.leaderboard && this.leaderboard.isEnabled()) {
+          const roundScores = {};
+          let bestRound = null;
+          let bestRatio = -1;
+          let totalTok = 0;
+          let totalDur = 0;
+          for (const def of rounds) {
+            const rr = this.championship.results[def.id];
+            if (!rr) continue;
+            roundScores[def.id] = rr.champPoints;
+            totalTok += rr.tokens;
+            totalDur += rr.duration;
+            const ratio = rr.champPoints / def.weight;
+            if (ratio > bestRatio) {
+              bestRatio = ratio;
+              bestRound = def.id;
+            }
+          }
+          this.leaderboard.submitScore('championship', {
+            score: this.championship.totalScore,
+            tokens: totalTok,
+            durationMs: Math.round(totalDur * 1000),
+            roundScores,
+            bestRound
+          });
+        }
       } else {
         Sky.audio.playStageClear();
         Sky.audio.playMusic('menu');
@@ -1713,6 +1795,223 @@
       if (this._ui['champ-bonus-coins']) this._ui['champ-bonus-coins'].textContent = `+${state.bonusAwarded || medalObj.reward}`;
       if (this._ui['champ-token-coins']) this._ui['champ-token-coins'].textContent = `+${totalRoundTokens}`;
       if (this._ui['champ-final-best']) this._ui['champ-final-best'].textContent = `${state.bestScore || state.totalScore}`;
+    }
+
+    /* ----- Global Festival Leaderboard V1 (Beta) ----- */
+    _renderAvatarSvg(avatarId) {
+      const map = Sky.leaderboardUtils && Sky.leaderboardUtils.AVATAR_MAP;
+      const av = (map && map.get(avatarId)) || (Sky.LEADERBOARD_AVATARS && Sky.LEADERBOARD_AVATARS[0]);
+      if (!av) return '';
+      return `<svg viewBox="0 0 32 32" aria-hidden="true">${av.svg}</svg>`;
+    }
+
+    _syncLbTabs() {
+      for (const tab of document.querySelectorAll('.lb-tab')) {
+        const active = tab.dataset.lbMode === this.lbMode;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+      for (const per of document.querySelectorAll('.lb-period')) {
+        const active = per.dataset.lbPeriod === this.lbPeriod;
+        per.classList.toggle('active', active);
+        per.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+    }
+
+    _renderLbAvatarGrid() {
+      const grid = this._ui['lb-avatar-grid'];
+      if (!grid || !Sky.LEADERBOARD_AVATARS) return;
+      grid.innerHTML = '';
+      for (const av of Sky.LEADERBOARD_AVATARS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `lb-avatar-opt${av.id === this.lbSelectedAvatar ? ' selected' : ''}`;
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', av.id === this.lbSelectedAvatar ? 'true' : 'false');
+        const badge = document.createElement('span');
+        badge.className = 'lb-avatar-badge';
+        badge.style.background = av.bg;
+        badge.innerHTML = this._renderAvatarSvg(av.id);
+        const lbl = document.createElement('span');
+        lbl.textContent = av.label;
+        btn.appendChild(badge);
+        btn.appendChild(lbl);
+        btn.addEventListener('click', () => {
+          this.lbSelectedAvatar = av.id;
+          this._renderLbAvatarGrid();
+        });
+        grid.appendChild(btn);
+      }
+    }
+
+    _formatLbMetric(mode, r) {
+      if (mode === 'survival') {
+        return { main: formatTime((r.duration_ms || 0) / 1000), sub: `${Number(r.score || 0).toLocaleString()} pts · LV ${r.peak_level || 1}` };
+      }
+      if (mode === 'championship') {
+        const m = r.medal ? r.medal.toUpperCase() : 'MEDAL';
+        return { main: `${Number(r.score || 0)} / 1000`, sub: m };
+      }
+      return { main: Number(r.score || 0).toLocaleString(), sub: `${r.tokens || 0} tokens` };
+    }
+
+    openLeaderboard() {
+      if (!this._ui['screen-leaderboard']) return;
+      this._hideOverlays();
+      this._syncLbTabs();
+      this._renderLbAvatarGrid();
+      this._ui['lb-profile-panel'].classList.add('hidden');
+      this._ui['lb-profile-msg'].classList.add('hidden');
+      this._ui['screen-leaderboard'].classList.remove('hidden');
+      this._loadLeaderboard(false);
+    }
+
+    closeLeaderboard() {
+      if (this._ui['screen-leaderboard']) this._ui['screen-leaderboard'].classList.add('hidden');
+      if (this.mode === 'start') {
+        this._ui['screen-start'].classList.remove('hidden');
+        this._syncStartUI();
+      }
+    }
+
+    async _loadLeaderboard(force) {
+      const stateEl = this._ui['lb-state'];
+      const rowsEl = this._ui['lb-rows'];
+      const moreBtn = this._ui['btn-lb-more'];
+      if (!this.leaderboard || !this.leaderboard.isEnabled()) {
+        rowsEl.classList.add('hidden');
+        moreBtn.classList.add('hidden');
+        stateEl.classList.remove('hidden');
+        stateEl.textContent = 'Global Festival Leaderboard (Beta) is ready in code, waiting for the Supabase database migration to be applied and enabled. All solo modes & Kite Race work normally!';
+        this._ui['btn-lb-profile-toggle'].disabled = true;
+        this._ui['btn-lb-refresh'].disabled = true;
+        this._ui['lb-me-name'].textContent = 'Setup pending';
+        this._ui['lb-me-sub'].textContent = 'Apply SQL migration & enable leaderboardEnabled: true';
+        this._ui['lb-me-avatar'].innerHTML = this._renderAvatarSvg('surya_kite');
+        return;
+      }
+      this._ui['btn-lb-profile-toggle'].disabled = false;
+      this._ui['btn-lb-refresh'].disabled = false;
+      this.lbOffset = 0;
+      this.lbLoadedRows = [];
+      stateEl.classList.remove('hidden');
+      stateEl.textContent = 'Loading rankings...';
+      rowsEl.classList.add('hidden');
+      moreBtn.classList.add('hidden');
+      try {
+        const [pageRes, meRes] = await Promise.all([
+          this.leaderboard.fetchPage(this.lbMode, this.lbPeriod, 0, 25, force),
+          this.leaderboard.fetchMyEntry(this.lbMode, this.lbPeriod).catch(() => null)
+        ]);
+        if (this._ui['lb-week-tag']) {
+          this._ui['lb-week-tag'].textContent = this.lbPeriod === 'weekly' && pageRes.week_start
+            ? `Week ${pageRes.week_start} UTC`
+            : 'All-Time';
+        }
+        this.lbLoadedRows = Array.isArray(pageRes.rows) ? pageRes.rows : [];
+        this.lbOffset = this.lbLoadedRows.length;
+        this._renderLbRows(pageRes.total_players || 0);
+        this._renderLbMe(meRes);
+      } catch (err) {
+        rowsEl.classList.add('hidden');
+        moreBtn.classList.add('hidden');
+        stateEl.classList.remove('hidden');
+        stateEl.textContent = (Sky.leaderboardUtils && Sky.leaderboardUtils.friendlyLbError(err)) || 'Could not load rankings right now.';
+      }
+    }
+
+    async _loadMoreLeaderboard() {
+      if (!this.leaderboard || !this.leaderboard.isEnabled()) return;
+      try {
+        const res = await this.leaderboard.fetchPage(this.lbMode, this.lbPeriod, this.lbOffset, 25, false);
+        const extra = Array.isArray(res.rows) ? res.rows : [];
+        const seen = new Set(this.lbLoadedRows.map((r) => r.rank));
+        for (const r of extra) {
+          if (!seen.has(r.rank)) this.lbLoadedRows.push(r);
+        }
+        this.lbOffset += extra.length;
+        this._renderLbRows(res.total_players || 0);
+      } catch (_) {}
+    }
+
+    _renderLbRows(totalPlayers) {
+      const stateEl = this._ui['lb-state'];
+      const rowsEl = this._ui['lb-rows'];
+      const moreBtn = this._ui['btn-lb-more'];
+      rowsEl.innerHTML = '';
+      if (!this.lbLoadedRows.length) {
+        rowsEl.classList.add('hidden');
+        moreBtn.classList.add('hidden');
+        stateEl.classList.remove('hidden');
+        stateEl.textContent = this.lbPeriod === 'weekly'
+          ? 'No rankings yet this UTC week. Complete a run to claim #1!'
+          : 'No rankings submitted yet. Be the first Skykeeper!';
+        return;
+      }
+      stateEl.classList.add('hidden');
+      rowsEl.classList.remove('hidden');
+      for (const r of this.lbLoadedRows) {
+        const row = document.createElement('div');
+        row.className = `lb-row${r.is_me ? ' me' : ''}`;
+        const rk = document.createElement('span');
+        rk.className = 'lb-rank';
+        rk.textContent = `#${r.rank}`;
+        const av = document.createElement('span');
+        av.className = 'lb-avatar-badge';
+        const avDef = Sky.leaderboardUtils && Sky.leaderboardUtils.AVATAR_MAP.get(r.avatar_id);
+        if (avDef) av.style.background = avDef.bg;
+        av.innerHTML = this._renderAvatarSvg(r.avatar_id);
+        const nm = document.createElement('span');
+        nm.className = 'lb-name';
+        nm.textContent = r.display_name;
+        const mt = this._formatLbMetric(this.lbMode, r);
+        const mc = document.createElement('span');
+        mc.className = 'lb-metric';
+        mc.innerHTML = `${mt.main}<small>${mt.sub}</small>`;
+        row.appendChild(rk);
+        row.appendChild(av);
+        row.appendChild(nm);
+        row.appendChild(mc);
+        rowsEl.appendChild(row);
+      }
+      const capTotal = Math.min(100, Number(totalPlayers) || 0);
+      moreBtn.classList.toggle('hidden', this.lbLoadedRows.length >= capTotal);
+    }
+
+    _renderLbMe(me) {
+      if (!me || !me.has_profile) {
+        this._ui['lb-me-name'].textContent = 'Create profile to submit';
+        this._ui['lb-me-sub'].textContent = 'My Rank: — · Tap PROFILE above';
+        this._ui['lb-me-avatar'].innerHTML = this._renderAvatarSvg(this.lbSelectedAvatar);
+        return;
+      }
+      this.lbSelectedAvatar = me.avatar_id || this.lbSelectedAvatar;
+      this._ui['lb-name-input'].value = me.display_name;
+      this._ui['lb-me-name'].textContent = me.display_name;
+      const avDef = Sky.leaderboardUtils && Sky.leaderboardUtils.AVATAR_MAP.get(me.avatar_id);
+      if (avDef) this._ui['lb-me-avatar'].style.background = avDef.bg;
+      this._ui['lb-me-avatar'].innerHTML = this._renderAvatarSvg(me.avatar_id);
+      if (!me.has_entry) {
+        this._ui['lb-me-sub'].textContent = 'My Rank: Unranked · Complete a run!';
+      } else {
+        const mt = this._formatLbMetric(this.lbMode, me);
+        this._ui['lb-me-sub'].textContent = `My Rank: #${me.rank} of ${me.total_players} · Best: ${mt.main}`;
+      }
+    }
+
+    async _saveLeaderboardProfile() {
+      const msgEl = this._ui['lb-profile-msg'];
+      if (!this.leaderboard || !this.leaderboard.isEnabled()) return;
+      msgEl.classList.add('hidden');
+      try {
+        await this.leaderboard.saveProfile(this._ui['lb-name-input'].value, this.lbSelectedAvatar);
+        Sky.audio.playMissionComplete();
+        this._ui['lb-profile-panel'].classList.add('hidden');
+        this._loadLeaderboard(true);
+      } catch (err) {
+        msgEl.textContent = (Sky.leaderboardUtils && Sky.leaderboardUtils.friendlyLbError(err)) || err.message;
+        msgEl.classList.remove('hidden');
+      }
     }
 
     /* ----- Daily Sankranti Challenges Screen ----- */
@@ -2397,6 +2696,14 @@
       this._ui['btn-restart'].textContent = 'PLAY AGAIN';
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'BACK TO MENU';
       this._ui['screen-gameover'].classList.remove('hidden');
+      if (this.leaderboard && this.leaderboard.isEnabled()) {
+        this.leaderboard.submitScore('survival', {
+          score: this.score,
+          tokens: this.tokensCollected,
+          durationMs: Math.round(survivedClean * 1000),
+          peakLevel: this.survivalPeakLevel
+        });
+      }
     }
 
     _finishTimeTrial() {
@@ -2445,6 +2752,13 @@
       this._ui['btn-restart'].textContent = 'PLAY AGAIN';
       if (this._ui['btn-menu']) this._ui['btn-menu'].textContent = 'BACK TO MENU';
       this._ui['screen-gameover'].classList.remove('hidden');
+      if (this.leaderboard && this.leaderboard.isEnabled()) {
+        this.leaderboard.submitScore('time_trial', {
+          score: this.score,
+          tokens: this.tokensCollected,
+          durationMs: 60000
+        });
+      }
     }
 
     _triggerGameOver(title, reason) {

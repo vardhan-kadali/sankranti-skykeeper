@@ -75,6 +75,14 @@
               </div>
             </div>
           </div>
+          <!-- Online Kite Race Opponent Strip (hidden in solo mode) -->
+          <div id="hud-race-strip" class="race-strip hidden" aria-live="polite">
+            <span id="race-conn-dot" class="race-dot" aria-hidden="true"></span>
+            <span id="race-opp-name" class="race-opp-name">Opponent</span>
+            <strong id="race-opp-score" class="race-opp-score">0</strong>
+            <span class="race-opp-bar-wrap" aria-hidden="true"><span id="race-opp-bar" class="race-opp-bar"></span></span>
+            <span id="race-opp-status" class="race-opp-status hidden">Away</span>
+          </div>
         </div>
 
         <!-- Right Cluster: Wind Compass & Controls -->
@@ -273,6 +281,9 @@
         <div class="btn-row start-actions">
           <button id="btn-play" class="btn btn-primary" type="button">
             <span>FLY NOW</span>
+          </button>
+          <button id="btn-race-open" class="btn btn-secondary" type="button">
+            KITE RACE (1v1)
           </button>
           <button id="btn-howto" class="btn btn-secondary" type="button">
             HOW TO PLAY
@@ -594,6 +605,130 @@
       </div>
     </section>
 
+    <!-- RACE COUNTDOWN OVERLAY -->
+    <div id="race-countdown" class="race-countdown hidden" aria-live="assertive">
+      <div id="race-countdown-text" class="race-countdown-text">3</div>
+    </div>
+
+    <!-- ONLINE KITE RACE MENU (Create / Join Room) -->
+    <section id="screen-race-menu" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="race-menu-title">
+      <div class="modal-card compact-card race-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="beta-badge">FRIENDLY RACE BETA</div>
+        <div class="modal-kicker">OPTIONAL MULTIPLAYER · 90s</div>
+        <h2 id="race-menu-title" class="modal-title">Kite Race (1v1)</h2>
+        <p class="modal-subtitle race-note">Create a private room or enter a friend's 6-character code. Friendly client-simulated race (no global leaderboard) — solo mode stays 100% offline.</p>
+
+        <label class="race-field">
+          <span>NICKNAME (MAX 14)</span>
+          <input id="race-name-input" type="text" maxlength="14" placeholder="Skykeeper" autocomplete="off">
+        </label>
+
+        <div class="btn-stack">
+          <button id="btn-race-create" class="btn btn-primary" type="button">CREATE ROOM</button>
+        </div>
+
+        <div class="race-divider"><span>OR JOIN WITH CODE</span></div>
+
+        <div class="race-join-row">
+          <input id="race-code-input" class="race-code-input" type="text" maxlength="6" placeholder="AB23CD" autocomplete="off" autocapitalize="characters">
+          <button id="btn-race-join" class="btn btn-secondary" type="button">JOIN</button>
+        </div>
+
+        <div id="race-menu-msg" class="race-msg hidden" role="alert"></div>
+
+        <div class="howto-footer">
+          <button id="btn-race-menu-back" class="btn btn-ghost" type="button">BACK</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONLINE KITE RACE LOBBY -->
+    <section id="screen-race-lobby" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="race-lobby-title">
+      <div class="modal-card compact-card race-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="modal-kicker">PRIVATE ROOM LOBBY</div>
+        <h2 id="race-lobby-title" class="modal-title">Share Room Code</h2>
+
+        <div class="race-code-box">
+          <strong id="race-lobby-code" class="race-lobby-code">------</strong>
+          <button id="btn-race-copy" class="btn btn-secondary btn-sm" type="button">COPY</button>
+        </div>
+
+        <div class="race-seats">
+          <div id="race-seat-1" class="race-seat">
+            <span class="seat-label">PLAYER 1 (HOST)</span>
+            <strong id="race-seat-1-name">Waiting...</strong>
+            <span id="race-seat-1-livery" class="seat-livery">—</span>
+            <span id="race-seat-1-status" class="seat-status">Open</span>
+          </div>
+          <div id="race-seat-2" class="race-seat">
+            <span class="seat-label">PLAYER 2</span>
+            <strong id="race-seat-2-name">Waiting...</strong>
+            <span id="race-seat-2-livery" class="seat-livery">—</span>
+            <span id="race-seat-2-status" class="seat-status">Open</span>
+          </div>
+        </div>
+
+        <div id="race-lobby-msg" class="race-msg hidden" role="status"></div>
+
+        <div class="btn-stack">
+          <button id="btn-race-ready" class="btn btn-secondary" type="button">MARK READY</button>
+          <button id="btn-race-start" class="btn btn-primary" type="button" disabled>START RACE</button>
+          <button id="btn-race-leave" class="btn btn-ghost" type="button">LEAVE ROOM</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- NON-FREEZING RACE PAUSE / MENU OVERLAY -->
+    <section id="screen-race-pause" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="race-pause-title">
+      <div class="modal-card compact-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="modal-kicker">RACE STILL RUNNING</div>
+        <h2 id="race-pause-title" class="modal-title">Match Menu</h2>
+        <p class="modal-subtitle">Your 90s clock keeps running while this menu is open.</p>
+        <div class="btn-stack">
+          <button id="btn-race-resume" class="btn btn-primary" type="button">BACK TO RACE</button>
+          <button id="btn-race-settings" class="btn btn-secondary" type="button">SETTINGS</button>
+          <button id="btn-race-forfeit" class="btn btn-ghost" type="button">LEAVE &amp; FORFEIT</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONLINE KITE RACE RESULT -->
+    <section id="screen-race-result" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="race-result-title">
+      <div class="modal-card compact-card race-card">
+        <div class="card-toran" aria-hidden="true"></div>
+        <div class="beta-badge">FRIENDLY RACE BETA</div>
+        <div id="race-result-kicker" class="modal-kicker">RACE FINISHED</div>
+        <h2 id="race-result-title" class="modal-title">You Won!</h2>
+        <p id="race-result-sub" class="modal-subtitle">Round 1 · 90s Kite Race</p>
+
+        <div class="celeb-stats">
+          <div class="stat-box stat-highlight">
+            <span id="race-res-me-label" class="stat-label">YOU</span>
+            <strong id="race-res-me-score" class="stat-value">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">VS</span>
+            <strong id="race-res-outcome" class="stat-value">WIN</strong>
+          </div>
+          <div class="stat-box">
+            <span id="race-res-opp-label" class="stat-label">OPPONENT</span>
+            <strong id="race-res-opp-score" class="stat-value">0</strong>
+          </div>
+        </div>
+        <div id="race-res-meta" class="go-time-line">Max combo: x1 · Duration: 90s</div>
+
+        <div id="race-result-note" class="race-msg hidden"></div>
+
+        <div class="btn-stack">
+          <button id="btn-race-rematch" class="btn btn-primary" type="button">REMATCH</button>
+          <button id="btn-race-exit" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Non-JS Fallback -->
     <noscript>
       <div class="noscript-msg">
@@ -608,6 +743,8 @@
   <script defer src="js/storage.js"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/entities.js"></script>
+  <script defer src="js/supabase-config.js"></script>
+  <script defer src="js/race.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/game.js"></script>
 </body>

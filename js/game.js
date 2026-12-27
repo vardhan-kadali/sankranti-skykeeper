@@ -98,6 +98,19 @@
       this.tutorialActive = false;
       this._lastScoreShown = 0;
 
+      // Optional Online Kite Race V1 state (false in solo mode)
+      this.raceMode = false;
+      this.raceMgr = null;
+      this.raceRng = null;
+      this.raceStartAtMs = 0;
+      this.raceEndAtMs = 0;
+      this.raceStunTimer = 0;
+      this.raceRoundActive = 0;
+      this.raceLastCountShown = '';
+      this.raceSubmitted = false;
+      this.raceSeed = 0;
+      this.raceLastSlot = -1;
+
       // Spawn timers
       this.tokenSpawn = 0.8;
       this.rivalSpawn = 2.6;
@@ -164,7 +177,18 @@
         'set-music-btn', 'set-music-vol', 'set-music-vol-val',
         'set-sfx-btn', 'set-sfx-vol', 'set-sfx-vol-val',
         'set-contrast-btn', 'set-effects-btn', 'set-touch-btn',
-        'joystick-zone', 'joystick-knob', 'slack-btn'
+        'joystick-zone', 'joystick-knob', 'slack-btn',
+        'btn-race-open', 'hud-race-strip', 'race-conn-dot', 'race-opp-name', 'race-opp-score', 'race-opp-bar', 'race-opp-status',
+        'race-countdown', 'race-countdown-text',
+        'screen-race-menu', 'race-name-input', 'btn-race-create', 'race-code-input', 'btn-race-join', 'race-menu-msg', 'btn-race-menu-back',
+        'screen-race-lobby', 'race-lobby-code', 'btn-race-copy',
+        'race-seat-1', 'race-seat-1-name', 'race-seat-1-livery', 'race-seat-1-status',
+        'race-seat-2', 'race-seat-2-name', 'race-seat-2-livery', 'race-seat-2-status',
+        'race-lobby-msg', 'btn-race-ready', 'btn-race-start', 'btn-race-leave',
+        'screen-race-pause', 'btn-race-resume', 'btn-race-settings', 'btn-race-forfeit',
+        'screen-race-result', 'race-result-kicker', 'race-result-title', 'race-result-sub',
+        'race-res-me-label', 'race-res-me-score', 'race-res-outcome', 'race-res-opp-label', 'race-res-opp-score',
+        'race-res-meta', 'race-result-note', 'btn-race-rematch', 'btn-race-exit'
       ];
       for (const id of ids) {
         this._ui[id] = document.getElementById(id);
@@ -259,8 +283,18 @@
       }, { passive: true });
 
       document.addEventListener('visibilitychange', () => {
+        if (this.raceMode && this.raceMgr) {
+          this.raceMgr.setAway(document.hidden);
+          return;
+        }
         if (document.hidden && this.mode === 'playing') {
           this.pauseGame();
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (this.raceMode && this.raceMgr) {
+          this.raceMgr.leaveRoom().catch(() => {});
         }
       });
 
@@ -285,7 +319,9 @@
             this.closeSettings();
           } else if (!this._ui['screen-howto'].classList.contains('hidden')) {
             this.closeHowTo();
-          } else if (this.mode === 'playing') {
+          } else if (this.raceMode && this.mode === 'playing' && this._ui['screen-race-pause']) {
+            this._ui['screen-race-pause'].classList.toggle('hidden');
+          } else if (this.mode === 'playing' && !this.raceMode) {
             this.pauseGame();
           } else if (this.mode === 'paused') {
             this.resumeGame();
@@ -295,12 +331,19 @@
 
         if (k === 'KeyP' && (this.mode === 'playing' || this.mode === 'paused')) {
           if (!this._ui['screen-howto'].classList.contains('hidden') || !this._ui['screen-settings'].classList.contains('hidden')) return;
+          if (this.raceMode) {
+            if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.toggle('hidden');
+            return;
+          }
           if (this.mode === 'playing') this.pauseGame();
           else this.resumeGame();
           return;
         }
 
-        if (k === 'Enter' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')) {
+        if (k === 'Enter' && this._ui['screen-howto'].classList.contains('hidden') && this._ui['screen-settings'].classList.contains('hidden')
+            && (!this._ui['screen-race-menu'] || this._ui['screen-race-menu'].classList.contains('hidden'))
+            && (!this._ui['screen-race-lobby'] || this._ui['screen-race-lobby'].classList.contains('hidden'))
+            && (!this._ui['screen-race-result'] || this._ui['screen-race-result'].classList.contains('hidden'))) {
           if (this.mode === 'start' || this.mode === 'gameover') {
             this.startGame();
           } else if (this.mode === 'celebration') {
@@ -324,6 +367,33 @@
         Sky.audio.playClick();
         this.startGame();
       });
+      if (this._ui['btn-race-open']) {
+        this._ui['btn-race-open'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openRaceMenu();
+        });
+        this._ui['btn-race-menu-back'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.goToMenu();
+        });
+        this._ui['btn-race-create'].addEventListener('click', () => this._raceCreate());
+        this._ui['btn-race-join'].addEventListener('click', () => this._raceJoin());
+        this._ui['btn-race-copy'].addEventListener('click', () => this._raceCopyCode());
+        this._ui['btn-race-ready'].addEventListener('click', () => this._raceToggleReady());
+        this._ui['btn-race-start'].addEventListener('click', () => this._raceHostStart());
+        this._ui['btn-race-leave'].addEventListener('click', () => this._raceLeaveToMenu());
+        this._ui['btn-race-resume'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this._ui['screen-race-pause'].classList.add('hidden');
+        });
+        this._ui['btn-race-settings'].addEventListener('click', () => {
+          Sky.audio.playClick();
+          this.openSettings();
+        });
+        this._ui['btn-race-forfeit'].addEventListener('click', () => this._raceLeaveToMenu());
+        this._ui['btn-race-rematch'].addEventListener('click', () => this._raceRematch());
+        this._ui['btn-race-exit'].addEventListener('click', () => this._raceLeaveToMenu());
+      }
       this._ui['btn-howto'].addEventListener('click', () => {
         Sky.audio.playClick();
         this.openHowTo('start');
@@ -426,6 +496,10 @@
       }
       this._ui['btn-pause'].addEventListener('click', () => {
         Sky.audio.playClick();
+        if (this.raceMode && this.mode === 'playing' && this._ui['screen-race-pause']) {
+          this._ui['screen-race-pause'].classList.toggle('hidden');
+          return;
+        }
         if (this.mode === 'playing') this.pauseGame();
         else if (this.mode === 'paused') this.resumeGame();
       });
@@ -701,6 +775,17 @@
 
     startGame() {
       Sky.audio.unlock();
+      if (this.raceMode && this.raceMgr) {
+        this.raceMgr.leaveRoom().catch(() => {});
+      }
+      this.raceMode = false;
+      this.raceRng = null;
+      this.raceStunTimer = 0;
+      if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.add('hidden');
+      if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
+      if (this._ui['hud-lives']) this._ui['hud-lives'].classList.remove('hidden');
+      const spw = document.getElementById('stage-progress-wrap');
+      if (spw) spw.classList.remove('hidden');
       Sky.audio.playMusic('gameplay', true);
       this.mode = 'playing';
       this.score = 0;
@@ -799,12 +884,24 @@
     }
 
     goToMenu() {
+      if (this.raceMode && this.raceMgr) {
+        this.raceMgr.leaveRoom().catch(() => {});
+      }
+      this.raceMode = false;
+      this.raceRng = null;
+      this.raceStunTimer = 0;
+      this.raceSubmitted = false;
       this.mode = 'start';
       clearTimeout(this._bannerTimeout);
       clearTimeout(this._toastTimeout);
       clearTimeout(this._missionToastTimeout);
       this._hideOverlays();
       this._ui['hud'].classList.add('hidden');
+      if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.add('hidden');
+      if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
+      if (this._ui['hud-lives']) this._ui['hud-lives'].classList.remove('hidden');
+      const spw = document.getElementById('stage-progress-wrap');
+      if (spw) spw.classList.remove('hidden');
       if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
       this._ui['stage-banner'].classList.add('hidden');
       this._ui['mission-toast'].classList.add('hidden');
@@ -842,6 +939,336 @@
       this._ui['screen-gameover'].classList.add('hidden');
       this._ui['screen-howto'].classList.add('hidden');
       this._ui['screen-settings'].classList.add('hidden');
+      if (this._ui['screen-race-menu']) this._ui['screen-race-menu'].classList.add('hidden');
+      if (this._ui['screen-race-lobby']) this._ui['screen-race-lobby'].classList.add('hidden');
+      if (this._ui['screen-race-pause']) this._ui['screen-race-pause'].classList.add('hidden');
+      if (this._ui['screen-race-result']) this._ui['screen-race-result'].classList.add('hidden');
+    }
+
+    /* ----- Optional Online Kite Race V1 Controller Methods ----- */
+    _ensureRaceMgr() {
+      if (this.raceMgr || !Sky.RaceManager) return this.raceMgr;
+      this.raceMgr = new Sky.RaceManager({
+        onRoomState: (state) => this._handleRaceRoomState(state),
+        onPresence: (connected, away) => this._syncRacePresence(connected, away),
+        onConnection: (conn) => this._syncRaceConnection(conn),
+        onDisconnectTick: (sec) => {
+          if (this.raceMode && this.mode === 'playing') {
+            if (sec > 0) this._showToast(`Opponent reconnecting... (${sec}s)`, 'toast-wind', 1.2);
+          }
+        }
+      });
+      return this.raceMgr;
+    }
+
+    _setRaceMsg(id, msg) {
+      const el = this._ui[id];
+      if (!el) return;
+      if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    openRaceMenu() {
+      Sky.audio.unlock();
+      this._hideOverlays();
+      this._setRaceMsg('race-menu-msg', '');
+      const mgr = this._ensureRaceMgr();
+      if (!mgr || !mgr.isConfigured()) {
+        this._setRaceMsg('race-menu-msg', 'Online Kite Race is not configured yet on this build. Solo mode stays 100% playable offline!');
+      }
+      this._ui['screen-race-menu'].classList.remove('hidden');
+    }
+
+    async _raceCreate() {
+      Sky.audio.playClick();
+      const mgr = this._ensureRaceMgr();
+      if (!mgr || !mgr.isConfigured()) {
+        this._setRaceMsg('race-menu-msg', 'Online Kite Race is not configured yet on this build. Solo mode works offline.');
+        return;
+      }
+      this._setRaceMsg('race-menu-msg', 'Creating private room...');
+      try {
+        await mgr.createRoom(this._ui['race-name-input'].value, this.liveryId);
+        this._setRaceMsg('race-menu-msg', '');
+        this._hideOverlays();
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+        this.mode = 'race_lobby';
+      } catch (err) {
+        this._setRaceMsg('race-menu-msg', err.message || 'Could not create room.');
+      }
+    }
+
+    async _raceJoin() {
+      Sky.audio.playClick();
+      const mgr = this._ensureRaceMgr();
+      if (!mgr || !mgr.isConfigured()) {
+        this._setRaceMsg('race-menu-msg', 'Online Kite Race is not configured yet on this build. Solo mode works offline.');
+        return;
+      }
+      this._setRaceMsg('race-menu-msg', 'Joining room...');
+      try {
+        await mgr.joinRoom(this._ui['race-code-input'].value, this._ui['race-name-input'].value, this.liveryId);
+        this._setRaceMsg('race-menu-msg', '');
+        this._hideOverlays();
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+        this.mode = 'race_lobby';
+      } catch (err) {
+        this._setRaceMsg('race-menu-msg', err.message || 'Could not join room.');
+      }
+    }
+
+    _raceCopyCode() {
+      Sky.audio.playClick();
+      const code = this.raceMgr && this.raceMgr.roomCode;
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => {
+          this._setRaceMsg('race-lobby-msg', `Copied ${code} — share it with your friend!`);
+        }).catch(() => this._setRaceMsg('race-lobby-msg', `Room code: ${code}`));
+      } else {
+        this._setRaceMsg('race-lobby-msg', `Room code: ${code}`);
+      }
+    }
+
+    async _raceToggleReady() {
+      if (!this.raceMgr || !this.raceMgr.room) return;
+      Sky.audio.playClick();
+      const me = (this.raceMgr.room.members || []).find((m) => m.is_me);
+      try {
+        await this.raceMgr.setReady(!(me && me.is_ready), this.liveryId);
+      } catch (err) {
+        this._setRaceMsg('race-lobby-msg', err.message || 'Could not update ready state.');
+      }
+    }
+
+    async _raceHostStart() {
+      if (!this.raceMgr) return;
+      Sky.audio.playClick();
+      try {
+        await this.raceMgr.startMatch();
+      } catch (err) {
+        this._setRaceMsg('race-lobby-msg', err.message || 'Cannot start race yet.');
+      }
+    }
+
+    async _raceRematch() {
+      if (!this.raceMgr) return;
+      Sky.audio.playClick();
+      try {
+        await this.raceMgr.requestRematch();
+      } catch (err) {
+        this._setRaceMsg('race-result-note', err.message || 'Only the host can start a rematch.');
+      }
+    }
+
+    async _raceLeaveToMenu() {
+      Sky.audio.playClick();
+      if (this.raceMgr) {
+        await this.raceMgr.leaveRoom().catch(() => {});
+      }
+      this.goToMenu();
+    }
+
+    _syncRacePresence(connected, away) {
+      if (!this._ui['race-conn-dot']) return;
+      this._ui['race-conn-dot'].className = 'race-dot' + (!connected ? ' off' : away ? ' away' : '');
+      if (this._ui['race-opp-status']) {
+        this._ui['race-opp-status'].classList.toggle('hidden', connected && !away);
+        this._ui['race-opp-status'].textContent = !connected ? 'Offline' : 'Away';
+      }
+    }
+
+    _syncRaceConnection(conn) {
+      if (this.mode === 'race_lobby' && conn === 'reconnecting') {
+        this._setRaceMsg('race-lobby-msg', 'Connection hiccup — reconnecting...');
+      }
+    }
+
+    _handleRaceRoomState(state) {
+      if (!state) return;
+      this.raceMode = true;
+      const members = Array.isArray(state.members) ? state.members : [];
+      const s1 = members.find((m) => m.seat === 1);
+      const s2 = members.find((m) => m.seat === 2);
+      const me = members.find((m) => m.is_me);
+
+      if (this._ui['race-lobby-code']) {
+        this._ui['race-lobby-code'].textContent = state.room_code;
+      }
+      const paintSeat = (idx, m) => {
+        const box = this._ui[`race-seat-${idx}`];
+        const nm = this._ui[`race-seat-${idx}-name`];
+        const lv = this._ui[`race-seat-${idx}-livery`];
+        const st = this._ui[`race-seat-${idx}-status`];
+        if (!box) return;
+        nm.textContent = m ? m.display_name : 'Waiting...';
+        if (lv) {
+          const livDef = m && Sky.KITE_LIVERIES && Sky.KITE_LIVERIES[m.livery_id];
+          lv.textContent = livDef ? livDef.name : '—';
+        }
+        st.textContent = !m ? 'Open' : m.is_ready ? 'Ready!' : 'Joined';
+        box.classList.toggle('ready', Boolean(m && m.is_ready));
+      };
+      paintSeat(1, s1);
+      paintSeat(2, s2);
+
+      if (this._ui['btn-race-ready'] && me) {
+        this._ui['btn-race-ready'].textContent = me.is_ready ? 'UNREADY' : 'MARK READY';
+      }
+      const canStart = Boolean(state.is_host && s1 && s2 && s1.is_ready && s2.is_ready && state.status === 'waiting');
+      if (this._ui['btn-race-start']) {
+        this._ui['btn-race-start'].disabled = !canStart;
+        this._ui['btn-race-start'].classList.toggle('hidden', !state.is_host);
+      }
+
+      if (state.status === 'cancelled') {
+        this._raceLeaveToMenu();
+        return;
+      }
+      if (state.status === 'waiting' && this.mode === 'race_result') {
+        this._hideOverlays();
+        this._ui['screen-race-lobby'].classList.remove('hidden');
+        this.mode = 'race_lobby';
+        this._setRaceMsg('race-lobby-msg', `Rematch Round ${state.match_round} — mark Ready!`);
+        return;
+      }
+      if ((state.status === 'countdown' || state.status === 'active') &&
+          (this.mode === 'race_lobby' || this.mode === 'race_result' || this.raceRoundActive !== state.match_round)) {
+        this._prepareRaceMatch(state);
+      }
+      if (state.status === 'finished' && (this.mode === 'playing' || this.mode === 'race_result')) {
+        this._showRaceResults(state);
+      }
+    }
+
+    _prepareRaceMatch(state) {
+      this.raceMode = true;
+      this.raceRoundActive = state.match_round;
+      this.raceSubmitted = false;
+      this.raceStartAtMs = Date.parse(state.start_at || 0);
+      this.raceEndAtMs = Date.parse(state.end_at || 0);
+      this.raceSeed = Number(state.race_seed) || 1;
+      this.raceLastSlot = -1;
+      this.raceRng = Sky.RaceManager && Sky.raceUtils ? Sky.raceUtils.createRng(state.race_seed) : null;
+      this.raceStunTimer = 0;
+      this.raceLastCountShown = '';
+
+      this.score = 0;
+      this.stageScore = 0;
+      this.stageIdx = 1; // Bright fair Village Courtyard palette for balanced 90s race
+      this.endless = false;
+      this.lives = P.START_LIVES;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.maxCombo = 1;
+      this.tokensCollected = 0;
+      this.timeFlown = 0;
+      this.timer = Math.max(0, (this.raceEndAtMs - this.raceMgr.estimatedServerNow()) / 1000);
+      const st = Sky.STAGES[1];
+      this.stageFrom = st;
+      this.stageTo = st;
+      this.stageBlend = 1;
+
+      this.tokens = [];
+      this.mugguRings = [];
+      this.rivals = [];
+      this.birds = [];
+      this.squalls = [];
+      this.lanterns = [];
+      this.buntings = [];
+      this.particles = [];
+      this.popups = [];
+      this.kiteTrail = [];
+      this.snapFlash = 0;
+      this.tokenSpawn = 0.7;
+      this.rivalSpawn = 3.2;
+      this.birdSpawn = 5.5;
+      this.wind.reset(st);
+      this.kite.reset(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.45);
+      this.tutorialActive = false;
+
+      this._hideOverlays();
+      this._ui['hud'].classList.remove('hidden');
+      if (this._ui['hud-lives']) this._ui['hud-lives'].classList.add('hidden');
+      const spw = document.getElementById('stage-progress-wrap');
+      if (spw) spw.classList.add('hidden');
+      if (this._ui['hud-mission']) this._ui['hud-mission'].classList.add('hidden');
+      if (this._ui['flight-hint']) this._ui['flight-hint'].classList.add('hidden');
+      if (this._ui['hud-race-strip']) this._ui['hud-race-strip'].classList.remove('hidden');
+
+      const opp = (state.members || []).find((m) => !m.is_me);
+      if (this._ui['race-opp-name']) this._ui['race-opp-name'].textContent = opp ? opp.display_name : 'Opponent';
+      if (this._ui['race-opp-score']) this._ui['race-opp-score'].textContent = '0';
+
+      if (this.raceMgr.estimatedServerNow() < this.raceStartAtMs) {
+        this.mode = 'race_countdown';
+        this._ui['race-countdown'].classList.remove('hidden');
+      } else {
+        this.mode = 'playing';
+        this._ui['race-countdown'].classList.add('hidden');
+      }
+      Sky.audio.playMusic('gameplay', true);
+      this._updateHUD();
+    }
+
+    _finishRaceMatch() {
+      if (this.raceSubmitted) return;
+      this.raceSubmitted = true;
+      this.kite.invuln = 2;
+      Sky.audio.playStageClear();
+      this.raceMgr.submitResult(this.score).then((state) => {
+        if (state) this._showRaceResults(state);
+      }).catch(() => {
+        if (this.raceMgr && this.raceMgr.room) this._showRaceResults(this.raceMgr.room);
+      });
+    }
+
+    _showRaceResults(state) {
+      this.mode = 'race_result';
+      this._hideOverlays();
+      this._ui['hud'].classList.add('hidden');
+      if (this._ui['race-countdown']) this._ui['race-countdown'].classList.add('hidden');
+      const members = Array.isArray(state.members) ? state.members : [];
+      const me = members.find((m) => m.is_me);
+      const opp = members.find((m) => !m.is_me);
+      const myScore = me && me.final_score !== null ? me.final_score : this.score;
+      const oppScore = opp && opp.final_score !== null ? opp.final_score : (this.raceMgr && this.raceMgr.opponent ? this.raceMgr.opponent.score : 0);
+
+      let title = 'Tie Match!';
+      let outcome = 'TIE';
+      let note = '';
+      if (opp && opp.forfeited) {
+        title = 'Opponent Left — You Win!';
+        outcome = 'FORFEIT';
+      } else if (me && me.forfeited) {
+        title = 'Match Forfeited';
+        outcome = 'LEFT';
+      } else if (opp && opp.final_score === null) {
+        title = 'Waiting for Opponent...';
+        outcome = 'PENDING';
+        note = 'Waiting briefly for your opponent\'s final score sync.';
+      } else if (myScore > oppScore) {
+        title = 'You Won the Race!';
+        outcome = 'WIN';
+      } else if (myScore < oppScore) {
+        title = 'Good Flight — You Lost';
+        outcome = 'LOSS';
+      }
+
+      this._ui['race-result-title'].textContent = title;
+      this._ui['race-result-sub'].textContent = `Round ${state.match_round} · ${state.duration_s}s Kite Race`;
+      this._ui['race-res-me-label'].textContent = me ? me.display_name : 'YOU';
+      this._ui['race-res-me-score'].textContent = myScore.toLocaleString();
+      this._ui['race-res-outcome'].textContent = outcome;
+      this._ui['race-res-opp-label'].textContent = opp ? opp.display_name : 'OPPONENT';
+      this._ui['race-res-opp-score'].textContent = oppScore.toLocaleString();
+      if (this._ui['race-res-meta']) {
+        this._ui['race-res-meta'].textContent = `Max combo: x${this.maxCombo} · Duration: ${state.duration_s}s`;
+      }
+      this._setRaceMsg('race-result-note', note || (!state.is_host ? 'Host can start a Rematch.' : ''));
+      this._ui['btn-race-rematch'].classList.toggle('hidden', !state.is_host);
+      this._ui['screen-race-result'].classList.remove('hidden');
     }
 
     _renderMissionsList(containerEl, countEl) {
@@ -1033,15 +1460,16 @@
 
     _spawnToken(forceType, fx, fy) {
       const st = this.getCurrentStage();
+      const rng = this.raceMode && this.raceRng ? this.raceRng : Math.random;
       let type = forceType;
       if (!type) {
-        // Gentle Laddu bias (~45.6% total vs 32% baseline) only while Sweet Collector is active
-        const sweetActive = Boolean(this.missions.active && this.missions.active.id === 'sweet_collector');
-        if (sweetActive && Math.random() < 0.2) {
+        // Gentle Laddu bias (~45.6% total vs 32% baseline) only while Sweet Collector is active (solo only)
+        const sweetActive = !this.raceMode && Boolean(this.missions.active && this.missions.active.id === 'sweet_collector');
+        if (sweetActive && rng() < 0.2) {
           type = 'laddu';
         } else {
-          const r = Math.random();
-          if (this.lives < P.MAX_LIVES && r < 0.065 && (this.stageIdx >= 1 || this.endless)) {
+          const r = rng();
+          if (!this.raceMode && this.lives < P.MAX_LIVES && r < 0.065 && (this.stageIdx >= 1 || this.endless)) {
             type = 'firki';
           } else if (r < 0.16 && (this.stageIdx >= 1 || this.endless)) {
             type = 'diya';
@@ -1056,16 +1484,17 @@
       }
 
       const pad = 42;
-      let tx = fx != null ? fx : rand(this.bounds.left + pad, this.bounds.right - pad);
-      let ty = fy != null ? fy : rand(this.bounds.top + 30, this.bounds.bottom - 38);
+      const rxRange = (lo, hi) => lo + rng() * (hi - lo);
+      let tx = fx != null ? fx : rxRange(this.bounds.left + pad, this.bounds.right - pad);
+      let ty = fy != null ? fy : rxRange(this.bounds.top + 30, this.bounds.bottom - 38);
 
       // Avoid spawning right on top of the player kite or inside buntings
       if (fx == null) {
         for (let attempt = 0; attempt < 6; attempt++) {
           const nearPlayer = Math.hypot(tx - this.kite.x, ty - this.kite.y) < 100;
           if (!nearPlayer) break;
-          tx = rand(this.bounds.left + pad, this.bounds.right - pad);
-          ty = rand(this.bounds.top + 30, this.bounds.bottom - 38);
+          tx = rxRange(this.bounds.left + pad, this.bounds.right - pad);
+          ty = rxRange(this.bounds.top + 30, this.bounds.bottom - 38);
         }
       }
 
@@ -1074,7 +1503,7 @@
         type,
         x: clamp(tx, this.bounds.left + 26, this.bounds.right - 26),
         y: clamp(ty, this.bounds.top + 26, this.bounds.bottom - 32),
-        phase: rand(0, Math.PI * 2),
+        phase: rng() * Math.PI * 2,
         life: maxLife,
         maxLife
       });
@@ -1220,6 +1649,21 @@
         return;
       }
 
+      if (this.raceMode) {
+        // Race Mode: unlimited respawns with 1.0s stun, combo reset & tension reset (no life loss!)
+        this.raceStunTimer = 1.0;
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.shakeMag = 9;
+        this.kite.invuln = 1.25;
+        this.kite.tension = P.TENSION_START;
+        Sky.audio.playHit();
+        this._addParticles(this.kite.x, this.kite.y, 14, ['#fffaf0', '#ff5e78', '#ffd166'], 'petal', 165);
+        this._addPopup(this.kite.x, this.kite.y - 26, 'STUNNED 1s!', '#ff6b7d', 20);
+        if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
+        return;
+      }
+
       this.lives -= 1;
       const missionNote = this.missions.onLifeLost('hazard');
       this.combo = 0;
@@ -1348,10 +1792,27 @@
       // Ambient clouds, distant kites & petals always animate smoothly
       this._updateAmbient(dt);
 
-      if (this.mode === 'start') {
-        this.wind.update(dt, Sky.STAGES[0], this.time);
+      if (this.mode === 'start' || this.mode === 'race_lobby' || this.mode === 'race_result') {
+        this.wind.update(dt, Sky.STAGES[this.raceMode ? 1 : 0], this.time);
         this.kite.updateDemo(dt, this.bounds, this.wind, this.time);
         Sky.audio.updateAmbience(false, 0, 0);
+        return;
+      }
+
+      if (this.mode === 'race_countdown' && this.raceMode && this.raceMgr) {
+        const leftMs = this.raceStartAtMs - this.raceMgr.estimatedServerNow();
+        const label = leftMs > 2000 ? '3' : leftMs > 1000 ? '2' : leftMs > 0 ? '1' : 'FLY!';
+        if (label !== this.raceLastCountShown) {
+          this.raceLastCountShown = label;
+          this._ui['race-countdown-text'].textContent = label;
+          Sky.audio.playClick();
+        }
+        if (leftMs <= 0) {
+          this.mode = 'playing';
+          this._ui['race-countdown'].classList.add('hidden');
+          this._spawnToken('laddu', this.anchor.x - 100, this.bounds.top + 120);
+          this._spawnToken('marigold', this.anchor.x + 100, this.bounds.top + 145);
+        }
         return;
       }
 
@@ -1395,8 +1856,15 @@
       const stage = this.getCurrentStage();
       this.timeFlown += dt;
 
-      // Timer update
-      if (this.endless) {
+      // Timer update (authoritative server clock in Race Mode!)
+      if (this.raceMode && this.raceMgr) {
+        this.timer = Math.max(0, (this.raceEndAtMs - this.raceMgr.estimatedServerNow()) / 1000);
+        this.raceMgr.stepInterpolation(dt);
+        if (this.timer <= 0) {
+          this._finishRaceMatch();
+          return;
+        }
+      } else if (this.endless) {
         this.timer += dt;
       } else if (this.stageClearPause <= 0 && !this.kite.snapped) {
         this.timer -= dt;
@@ -1419,8 +1887,20 @@
         }
       }
 
-      // Wind update
-      const gustWarning = this.wind.update(dt, stage, this.time);
+      // Wind update (time-indexed deterministic wind during Race Mode!)
+      let gustWarning = false;
+      if (this.raceMode && this.raceMgr && Sky.raceUtils && Sky.raceUtils.getDeterministicWind) {
+        const elapsed = Math.max(0, (this.raceMgr.estimatedServerNow() - this.raceStartAtMs) / 1000);
+        const w = Sky.raceUtils.getDeterministicWind(this.raceSeed, elapsed);
+        this.wind.angle = w.angle;
+        this.wind.targetAngle = w.angle;
+        this.wind.power = w.power;
+        this.wind.targetPower = w.power;
+        this.wind.vx = w.vx;
+        this.wind.vy = w.vy;
+      } else {
+        gustWarning = this.wind.update(dt, stage, this.time);
+      }
       if (gustWarning) {
         Sky.audio.playGustAlert();
         this._showToast(`STRONG ${this.wind.getCardinal()} GUST!`, 'toast-wind', 1.4);
@@ -1440,8 +1920,13 @@
         }
       }
 
-      // Player kite physics & string tension
-      const input = this._readInput();
+      // Player kite physics & string tension (1.0s stun in Race Mode freezes steering cleanly)
+      const rawInput = this._readInput();
+      let input = rawInput;
+      if (this.raceMode && this.raceStunTimer > 0) {
+        this.raceStunTimer = Math.max(0, this.raceStunTimer - dt);
+        input = { x: 0, y: 0, slack: false };
+      }
       if (this.tutorialActive) {
         if (this.tutorialStep === 0 && Math.hypot(input.x, input.y) > 0.25) {
           this.tutorialProgress += dt;
@@ -1465,20 +1950,36 @@
       );
 
       if (kiteRes.snappedNow) {
-        this.lives -= 1;
-        this.missions.onLifeLost('snap');
-        this.combo = 0;
-        this.comboTimer = 0;
-        this.shakeMag = 14;
-        this.snapFlash = 1.0;
-        this.kiteTrail = [];
-        Sky.audio.playSnap();
-        this._addParticles(this.kite.x, this.kite.y, 20, ['#fff3cf', '#ff5e78', '#ffd166'], 'square', 220);
-        this._showToast('STRING SNAPPED! HOLD SPACE FOR SLACK', '', 2.1);
-        this._renderLives();
-        if (this.lives <= 0) {
-          this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
-          return;
+        if (this.raceMode) {
+          // Race Mode: unlimited respawns with 1.0s stun, combo reset & tension reset!
+          this.raceStunTimer = 1.0;
+          this.combo = 0;
+          this.comboTimer = 0;
+          this.shakeMag = 12;
+          this.snapFlash = 0.8;
+          this.kiteTrail = [];
+          Sky.audio.playSnap();
+          this._addParticles(this.kite.x, this.kite.y, 18, ['#fff3cf', '#ff5e78', '#ffd166'], 'square', 200);
+          this._addPopup(this.kite.x, this.kite.y - 26, 'SNAPPED! 1s STUN', '#ff6b7d', 20);
+          this.kite.respawn(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.48);
+          this.kite.tension = P.TENSION_START;
+          if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
+        } else {
+          this.lives -= 1;
+          this.missions.onLifeLost('snap');
+          this.combo = 0;
+          this.comboTimer = 0;
+          this.shakeMag = 14;
+          this.snapFlash = 1.0;
+          this.kiteTrail = [];
+          Sky.audio.playSnap();
+          this._addParticles(this.kite.x, this.kite.y, 20, ['#fff3cf', '#ff5e78', '#ffd166'], 'square', 220);
+          this._showToast('STRING SNAPPED! HOLD SPACE FOR SLACK', '', 2.1);
+          this._renderLives();
+          if (this.lives <= 0) {
+            this._triggerGameOver('String Snapped!', 'All lives spent. Ease steering or hold Space / Slack in strong winds!');
+            return;
+          }
         }
       } else if (kiteRes.finishedSnap) {
         this.kite.respawn(this.anchor.x, this.bounds.top + (this.bounds.bottom - this.bounds.top) * 0.48);
@@ -1515,11 +2016,23 @@
       // Ambient sound engine update
       Sky.audio.updateAmbience(true, this.wind.power, this.kite.tension);
 
-      // Spawners
-      this.tokenSpawn -= dt;
-      if (this.tokenSpawn <= 0) {
-        this._spawnToken();
-        this.tokenSpawn = stage.tokenInterval * rand(0.85, 1.15);
+      // Spawners (time-indexed deterministic token slots during Race Mode!)
+      if (this.raceMode && this.raceMgr && Sky.raceUtils && Sky.raceUtils.getDeterministicToken) {
+        const elapsed = Math.max(0, (this.raceMgr.estimatedServerNow() - this.raceStartAtMs) / 1000);
+        const slot = Math.floor(elapsed / 1.35);
+        if (slot > this.raceLastSlot) {
+          this.raceLastSlot = slot;
+          const tk = Sky.raceUtils.getDeterministicToken(this.raceSeed, slot);
+          const tx = this.bounds.left + tk.nx * (this.bounds.right - this.bounds.left);
+          const ty = this.bounds.top + tk.ny * (this.bounds.bottom - this.bounds.top);
+          this._spawnToken(tk.type, tx, ty);
+        }
+      } else {
+        this.tokenSpawn -= dt;
+        if (this.tokenSpawn <= 0) {
+          this._spawnToken();
+          this.tokenSpawn = stage.tokenInterval * rand(0.85, 1.15);
+        }
       }
 
       if (this.stageClearPause <= 0) {
@@ -1694,8 +2207,12 @@
 
       this._updateParticlesAndPopups(dt);
 
-      // Check stage completion / endless milestone
-      if (!this.endless && this.stageScore >= stage.target && this.stageClearPause <= 0) {
+      // Check stage completion / endless milestone (skipped during 90s Kite Race!)
+      if (this.raceMode) {
+        if (this.raceMgr) {
+          this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, false);
+        }
+      } else if (!this.endless && this.stageScore >= stage.target && this.stageClearPause <= 0) {
         this._advanceStage();
       } else if (this.endless && this.stageScore >= this.endlessMilestoneNext) {
         const champDone = this.missions.onStageCleared(this.lives, this.kite.tension);
@@ -1714,6 +2231,7 @@
     }
 
     _recordHighScore(announce) {
+      if (this.raceMode) return; // Never pollute solo high score with online Race Mode!
       if (this.score > this.highScore) {
         this.highScore = this.score;
         Sky.Storage.setHighScore(this.highScore);
@@ -1743,15 +2261,19 @@
       if (def.tensionDelta) {
         this.kite.tension = clamp(this.kite.tension + def.tensionDelta, 0, P.TENSION_SNAP);
       }
-      if (def.timeDelta && !this.endless) {
+      if (def.timeDelta && !this.endless && !this.raceMode) {
         this.timer += def.timeDelta;
         this._addPopup(tok.x, tok.y - 36, `+${def.timeDelta}s`, '#8fffa6', 18);
+      } else if (def.timeDelta && this.raceMode) {
+        // Race clock stays fixed & synchronized; award bonus points instead of time!
+        this.score += 40;
+        this._addPopup(tok.x, tok.y - 36, '+40 BONUS', '#8fffa6', 18);
       }
       if (def.shield) {
         this.kite.shieldTimer = Math.max(this.kite.shieldTimer, def.shield);
         this._showToast('CALM BREEZE SHIELD ACTIVE!', 'toast-good', 1.5);
       }
-      if (def.extraLife) {
+      if (def.extraLife && !this.raceMode) {
         if (this.lives < P.MAX_LIVES) {
           this.lives += 1;
           this._renderLives();
@@ -1770,6 +2292,11 @@
         this.combo >= 3 ? '#ffd166' : '#fff8e1',
         this.combo >= 3 ? 25 : 21
       );
+
+      if (this.raceMode) {
+        if (this.raceMgr) this.raceMgr.sendKiteTick(this.kite, this.bounds, this.score, this.combo, true);
+        return;
+      }
 
       const mDone = this.missions.onTokenCollected(tok.type);
       if (mDone) {
@@ -1865,7 +2392,20 @@
         comboEl.classList.add('hidden');
       }
 
-      if (this.endless) {
+      if (this.raceMode) {
+        this._ui['hud-stage-num'].textContent = 'KITE RACE';
+        this._ui['hud-stage-name'].textContent = this.raceMgr && this.raceMgr.roomCode ? `ROOM ${this.raceMgr.roomCode}` : '1v1';
+        this._ui['hud-timer'].textContent = formatTime(this.timer);
+        this._ui['hud-timer-pill'].classList.toggle('urgent', this.timer <= 10);
+        if (this.raceMgr && this.raceMgr.opponent && this._ui['race-opp-score']) {
+          const oppSc = Math.round(this.raceMgr.opponent.score || 0);
+          this._ui['race-opp-score'].textContent = oppSc.toLocaleString();
+          if (this._ui['race-opp-bar']) {
+            const denom = Math.max(100, this.score, oppSc);
+            this._ui['race-opp-bar'].style.width = `${clamp((oppSc / denom) * 100, 0, 100)}%`;
+          }
+        }
+      } else if (this.endless) {
         this._ui['hud-stage-num'].textContent = 'ENDLESS';
         this._ui['hud-stage-name'].textContent = stage.code;
         this._ui['hud-goal-label'].textContent = 'NEXT BONUS';
@@ -1936,7 +2476,7 @@
       this._ui['hud-shield-pill'].classList.toggle('hidden', this.kite.shieldTimer <= 0);
 
       // Mission HUD update
-      const activeM = this.missions.active;
+      const activeM = this.raceMode ? null : this.missions.active;
       const mEl = this._ui['hud-mission'];
       if (activeM) {
         mEl.classList.remove('hidden');
@@ -2004,7 +2544,8 @@
         shakeX,
         shakeY,
         snapFlash: this.snapFlash,
-        mode: this.mode
+        mode: this.mode,
+        opponent: this.raceMode && (this.mode === 'playing' || this.mode === 'race_countdown') && this.raceMgr ? this.raceMgr.opponent : null
       });
     }
   }
